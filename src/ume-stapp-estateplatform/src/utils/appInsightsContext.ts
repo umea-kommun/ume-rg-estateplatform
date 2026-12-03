@@ -41,6 +41,12 @@ export function trackAppInsightsContext(instance: ApplicationInsights): void {
 	});
 }
 
+/** Stops sending the ids to backends, e.g. when the user withdraws consent. */
+export function clearAppInsightsContext(): void {
+	appInsights = undefined;
+	capturedSessionId = '';
+}
+
 export function getAppInsightsContext(): { sessionId: string; userId: string } {
 	const context = appInsights?.context;
 	let sessionId = capturedSessionId;

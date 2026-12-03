@@ -202,8 +202,16 @@
 
 html,
 body {
-	height: 100%;
 	overscroll-behavior-y: none;
+}
+
+html {
+	height: 100%;
+}
+
+// min-height so the cookie banner's padding-bottom on body adds scroll space
+body {
+	min-height: 100%;
 }
 
 :root {

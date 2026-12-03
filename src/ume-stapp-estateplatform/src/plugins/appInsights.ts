@@ -1,9 +1,12 @@
 // Duplicated from ume-rg-myplatform @ 84b4a5dc
 // src/ume-stapp-minasidor/src/plugins/appInsights.ts
 import { ApplicationInsights, Util } from '@microsoft/applicationinsights-web';
+import type { CookieConsent } from '@turkos/cookie-consent';
+import { startAppInsightsOnConsent } from '@turkos/cookie-consent/appinsights';
 import { RouteLocationNormalizedLoadedGeneric, Router } from 'vue-router';
 
-export let appInsights: ApplicationInsights;
+/** The running instance, or undefined when the user hasn't accepted statistics cookies. */
+export let appInsights: ApplicationInsights | undefined;
 
 function isSamePage(
 	to: RouteLocationNormalizedLoadedGeneric,
@@ -23,12 +26,16 @@ export default {
 			baseName,
 			appInsightsConfig,
 			router,
-			onAfterScriptLoaded,
+			cookieConsent,
+			onStart,
+			onStop,
 		}: {
 			baseName: string;
 			appInsightsConfig: { [key: string]: string | boolean | number };
 			router: Router;
-			onAfterScriptLoaded: unknown;
+			cookieConsent: CookieConsent;
+			onStart?: (appInsights: ApplicationInsights) => void;
+			onStop?: () => void;
 		}
 	): void {
 		if (!appInsightsConfig.connectionString) {
@@ -37,30 +44,43 @@ export default {
 			);
 			return;
 		}
-		/** App Insights */
-		if (!appInsights) {
-			appInsights = new ApplicationInsights({
-				config: appInsightsConfig,
-			});
-			appInsights.loadAppInsights();
-			if (typeof onAfterScriptLoaded === 'function') {
-				onAfterScriptLoaded(appInsights);
-			}
-		}
+
+		const pageName = (name: unknown) => baseName + ' / ' + String(name);
+		let trackedPage: string | undefined;
+
+		startAppInsightsOnConsent(cookieConsent, {
+			create: () =>
+				new ApplicationInsights({ config: appInsightsConfig }),
+			onStart: (instance) => {
+				appInsights = instance;
+				onStart?.(instance);
+				// The page the user accepted on hasn't been tracked yet
+				const route = router?.currentRoute.value;
+				if (route?.name) {
+					instance.trackPageView({
+						name: pageName(route.name),
+						uri: location.href,
+					});
+				}
+			},
+			onStop: () => {
+				appInsights = undefined;
+				trackedPage = undefined;
+				onStop?.();
+			},
+		});
 
 		// Track route change (same way as done in 'vue-application-insights' that we used before)
 		if (router) {
 			router.beforeEach((route, from, next) => {
-				if (from && isSamePage(route, from)) {
-					return next();
+				if (appInsights && !(from && isSamePage(route, from))) {
+					trackedPage = pageName(route.name?.toString());
+					appInsights.context.telemetryTrace.traceID =
+						Util.generateW3CId();
+					appInsights.context.telemetryTrace.name =
+						route.name?.toString();
+					appInsights.startTrackPage(trackedPage);
 				}
-
-				const name = baseName + ' / ' + route.name?.toString();
-				appInsights.context.telemetryTrace.traceID =
-					Util.generateW3CId();
-				appInsights.context.telemetryTrace.name =
-					route.name?.toString();
-				appInsights.startTrackPage(name);
 				next();
 			});
 
@@ -69,11 +89,13 @@ export default {
 					return;
 				}
 
-				const name = baseName + ' / ' + route.name?.toString();
+				const name = pageName(route.name?.toString());
+				if (!appInsights || trackedPage !== name) return;
 				const url =
 					location.protocol + '//' + location.host + route.fullPath;
 				appInsights.stopTrackPage(name, url);
 				appInsights.flush();
+				trackedPage = undefined;
 			});
 		}
 	},

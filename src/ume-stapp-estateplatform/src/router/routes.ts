@@ -7,6 +7,7 @@ export enum EstateRoutes {
 	Home = 'Estate.EstateHome',
 	Search = 'Estate.EstateSearch',
 	AboutWebsite = 'Estate.AboutWebsite',
+	CookieInfo = 'Estate.CookieInfo',
 	ReleaseNotes = 'Estate.ReleaseNotes',
 	FaultReport = 'Estate.FaultReport',
 	Order = 'Estate.Order',

@@ -2,6 +2,8 @@
      src/ume-stapp-minasidor/src/App.vue -->
 <template>
 	<v-app id="app" :class="'route-' + routeName">
+		<t-cookie-consent />
+
 		<app-error-snackbar />
 
 		<!-- Render any confirm dialogs -->
@@ -9,9 +11,6 @@
 
 		<!-- Display warning about automatic logout due to inactivity or log out message -->
 		<auth-notification />
-
-		<!-- Cookie Banner -->
-		<t-cookie-banner :url-cookies-info="Config.VUE_APP_COOKIE_URL" />
 
 		<!-- App Header -->
 		<app-header :size="contentSize" />
@@ -37,8 +36,8 @@ import AppFooter from '@/components/app/AppFooter.vue';
 import AuthNotification from '@/components/auth/AuthNotification.vue';
 import { AppContentSize } from '@/models/Enums';
 import { computed } from 'vue';
-import { TConfirmDialog, TCookieBanner } from '@turkos/components';
-import Config from '@/utils/Config';
+import { TConfirmDialog } from '@turkos/components';
+import { TCookieConsent } from '@turkos/cookie-consent';
 import { useStore } from 'vuex';
 import { IRootState } from './models/Interfaces';
 
@@ -56,6 +55,12 @@ const contentSize = computed(() => {
 </script>
 
 <style scoped lang="scss">
+// Lines the cookie banner up with the footer
+#app {
+	--tcc-banner-content-width: #{$site-max-width};
+	--tcc-banner-padding-x: #{$site-horizontal-padding};
+}
+
 .route-view-container {
 	// prevents footer from jumping up and down when navigating between routes
 	-webkit-box-flex: 1;

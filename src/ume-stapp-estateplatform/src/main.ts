@@ -19,8 +19,12 @@ import moment from 'moment';
 import 'moment/dist/locale/sv';
 import ErrorService from './utils/ErrorService';
 import appInsights from './plugins/appInsights';
-import { ApplicationInsights } from '@microsoft/applicationinsights-web';
-import { trackAppInsightsContext } from '@/utils/appInsightsContext';
+import {
+	clearAppInsightsContext,
+	trackAppInsightsContext,
+} from '@/utils/appInsightsContext';
+import { createEstateCookieConsent } from '@/plugins/cookieConsent';
+import '@turkos/cookie-consent/styles';
 // import './registerServiceWorker';
 
 moment.locale(i18n.global.locale);
@@ -51,17 +55,20 @@ window.addEventListener('error', (e: ErrorEvent) => {
 	});
 });
 
+const cookieConsent = createEstateCookieConsent();
+app.use(cookieConsent);
+
 app.use(appInsights, {
 	baseName: 'ume-stapp-estateplatform',
 	router,
+	cookieConsent,
 	appInsightsConfig: {
 		connectionString: Config.VUE_APP_APPINSIGHT_CONNECTION_STRING,
 		loggingLevelTelemetry: 2,
 		enableCorsCorrelation: true,
 	},
-	onAfterScriptLoaded: (appInsights: ApplicationInsights) => {
-		trackAppInsightsContext(appInsights);
-	},
+	onStart: trackAppInsightsContext,
+	onStop: clearAppInsightsContext,
 });
 
 Validation(i18n);

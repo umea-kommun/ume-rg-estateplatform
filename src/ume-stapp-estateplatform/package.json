@@ -20,6 +20,7 @@
 		"@microsoft/applicationinsights-web": "^2.8.18",
 		"@turkos/components": "^0.1.2",
 		"@turkos/controlcenter-client": "^2026.292.3",
+		"@turkos/cookie-consent": "^2026.334.1",
 		"@vee-validate/rules": "^4.15.1",
 		"@vueuse/core": "^10.11.1",
 		"axios": "^1.20.0",

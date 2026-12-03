@@ -189,7 +189,8 @@
 			"usedForText": "I Fastighetsportalen kan du söka fram fastigheter och byggnader, se information om lokaler och skapa ärenden som felanmälan, beställningar och förändrade lokalbehov.",
 			"supplierTitle": "Leverantör",
 			"supplierText": "Fastighetsportalen tillhandahålls av DoIT på Umeå kommun.",
-			"intranetLink": "Läs mer om Fastighetsportalen på Intranätet."
+			"intranetLink": "Läs mer om Fastighetsportalen på Intranätet.",
+			"cookiesLink": "Kakor (cookies)"
 		},
 		"releaseNotes": {
 			"pageTitle": "Versionsinformation",
@@ -223,12 +224,6 @@
 			"ratingStars": {
 				"starLabel": "{n} stjärna | {n} stjärnor"
 			}
-		},
-		"tCookieBanner": {
-			"title": "Vi använder kakor (cookies)",
-			"text": "Denna webbplats använder cookies för statistik och anpassat innehåll. Genom att klicka OK godkänner du denna användning.",
-			"urlText": "För mer information",
-			"button": "OK, jag förstår"
 		},
 		"estateSearch": {
 			"title": "Sök",

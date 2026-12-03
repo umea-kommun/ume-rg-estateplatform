@@ -23,13 +23,21 @@
 				<h2>{{ t('component.aboutWebsite.supplierTitle') }}</h2>
 				<p>{{ t('component.aboutWebsite.supplierText') }}</p>
 			</section>
-			
+
 			<section class="mt-8">
-				<a href="https://www.intranet.umea.se/sidor/serviceitochlokaler/itsystemitstod/systemao/felanmalningarbestallningarochfastighetsinformationfastighetsportalen.4.463658d2177d4c931e02e51.html"
-				   target="_blank"
-				   rel="noopener noreferrer">
+				<a
+					href="https://www.intranet.umea.se/sidor/serviceitochlokaler/itsystemitstod/systemao/felanmalningarbestallningarochfastighetsinformationfastighetsportalen.4.463658d2177d4c931e02e51.html"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
 					{{ t('component.aboutWebsite.intranetLink') }}
 				</a>
+			</section>
+
+			<section class="mt-8">
+				<router-link :to="{ name: EstateRoutes.CookieInfo }">
+					{{ t('component.aboutWebsite.cookiesLink') }}
+				</router-link>
 			</section>
 		</div>
 	</app-content>
@@ -81,7 +89,7 @@ const breadcrumbs = computed(() => {
 	.lead {
 		font-size: size(20);
 	}
-	
+
 	a {
 		font-size: size(18);
 	}

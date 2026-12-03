@@ -32,6 +32,13 @@
 								)
 							}}
 						</a>
+						<button
+							type="button"
+							class="footer-link-button"
+							@click="cookieConsent.openSettings()"
+						>
+							{{ cookieConsent.texts.value.settingsLink }}
+						</button>
 						<router-link :to="{ name: EstateRoutes.AboutWebsite }">
 							{{ $t('component.appHeader.menu.about') }}
 						</router-link>
@@ -46,6 +53,9 @@
 import Config from '@/utils/Config';
 import footerBackground from '@/assets/footer.svg';
 import { EstateRoutes } from '@/router/routes';
+import { useCookieConsent } from '@turkos/cookie-consent';
+
+const cookieConsent = useCookieConsent();
 
 // Navigation
 const umeaSeURL = Config.VUE_APP_UMEA_SE_URL;
@@ -87,7 +97,8 @@ const availabilityStatementUrl =
 			margin-bottom: 20px;
 		}
 
-		a {
+		a,
+		.footer-link-button {
 			display: inline-block;
 			background-color: $success;
 			font-size: size(18);
@@ -103,6 +114,13 @@ const availabilityStatementUrl =
 				opacity: 0.7;
 				text-decoration: underline;
 			}
+		}
+
+		.footer-link-button {
+			border: none;
+			font-family: inherit;
+			line-height: inherit;
+			cursor: pointer;
 		}
 	}
 

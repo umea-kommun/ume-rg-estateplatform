@@ -49,6 +49,15 @@ const routes: Array<RouteRecordRaw> = [
 		},
 	},
 	{
+		path: '/kakor',
+		name: EstateRoutes.CookieInfo,
+		component: () => import('@/components/app/CookieInfo.vue'),
+		meta: {
+			requiresInternalLogin: false,
+			contentSize: AppContentSize.Narrow,
+		},
+	},
+	{
 		path: '/versionsinformation',
 		name: EstateRoutes.ReleaseNotes,
 		component: () => import('@/components/app/ReleaseNotes.vue'),
@@ -85,7 +94,7 @@ const routes: Array<RouteRecordRaw> = [
 		component: () =>
 			import(
 				'@/components/estate/spaceRequirement/EstateSpaceRequirement.vue'
-				),
+			),
 		meta: {
 			requiresInternalLogin: true,
 			requiresFeature: 'ErrorReport',

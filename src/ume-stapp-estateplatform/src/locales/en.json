@@ -189,7 +189,8 @@
 			"usedForText": "In The Estate Portal, you can search for properties and buildings, view information about premises and create cases such as fault reports, orders and changed space requirements.",
 			"supplierTitle": "Supplier",
 			"supplierText": "The Estate portal is provided by IT at Umeå municipality.",
-			"intranetLink": "Read more about The Estate Portal here on the Intranet."
+			"intranetLink": "Read more about The Estate Portal here on the Intranet.",
+			"cookiesLink": "Cookies"
 		},
 		"releaseNotes": {
 			"pageTitle": "Release notes",
@@ -223,12 +224,6 @@
 			"ratingStars": {
 				"starLabel": "{n} star | {n} stars"
 			}
-		},
-		"tCookieBanner": {
-			"title": "We use cookies",
-			"text": "This site uses cookies for analytics and personalized content. By clicking OK, you agree to this use. ",
-			"urlText": "For more information",
-			"button": "OK, I understand"
 		},
 		"estateSearch": {
 			"title": "Search",

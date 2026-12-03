@@ -62,6 +62,8 @@ citizen-facing surface.
 - Map assets are small enough that Vite inlines them; adding a larger one makes
   it a real file request instead.
 - `eslint . --fix` needs `.eslintignore` to skip `wwwroot/`.
+- New browser storage (cookies, local/sessionStorage, also via libraries) must be
+  listed in `src/plugins/cookieConsent.ts`, or `/kakor` silently under-reports.
 
 ## Commands
 
