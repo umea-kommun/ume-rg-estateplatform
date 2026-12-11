@@ -1,0 +1,12 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "authTokenAppRegistrationAssignedGroups": {
+        "value": [
+          { "name": "Team Turkos", "objectId": "4168c910-def3-4ecb-8ca3-520fc410f591" },
+          { "name": "U-PROG-EstatePlatform User Test", "objectId": "d4d46d88-9e17-49ff-949c-230e609d4f95" }
+        ]
+      }
+    }
+  }

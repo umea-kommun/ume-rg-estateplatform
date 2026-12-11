@@ -30,9 +30,12 @@ $companyPrefix = $parameters.companyPrefix.value
 $purpose = $parameters.purpose.value
 $location = $parameters.location.value
 $templateFile = "./iac/main.bicep"
+$entraTemplateFile = "./iac/entra.bicep"
 $resourceGroupAbbreviation = "rg"
 $resourceGroupName = "$companyPrefix-$resourceGroupAbbreviation-$purpose-$environment"
-$deploymentName = "${resourceGroupName}_$(Get-Date -Format 'yyyyMMddTHHmmss')"
+$deploymentTimestamp = Get-Date -Format 'yyyyMMddTHHmmss'
+$deploymentName = "${resourceGroupName}_$deploymentTimestamp"
+$entraDeploymentName = "${resourceGroupName}_entra_$deploymentTimestamp"
 
 # ------------ Resources ------------
 Write-Host "Deploying [$resourceGroupName]..."
@@ -71,5 +74,26 @@ Write-Host "Configuring SQL permissions..."
 # }
 $scriptBlock = [ScriptBlock]::Create($sqlScriptContent)
 & $scriptBlock -environment $environment -sqlConfiguration $outputs.sqlConfiguration.value
+
+# ------------ Entra ------------
+$entraOutputs = & "$env:PIPELINE_WORKSPACE/templates/pipelines/azure/scripts/deploy-entra.ps1" `
+  -deploymentName $entraDeploymentName `
+  -location $location `
+  -templateFile $entraTemplateFile `
+  -parametersFilePath (Resolve-Path "./iac/entra.parameters.$environment.json").Path `
+  -parameters @("environment=$environment", "companyPrefix=$companyPrefix", "purpose=$purpose")
+
+$staticWebAppAuthClientId = $entraOutputs.staticWebAppAuthAppRegistrationClientId.value
+Write-Host "EstatePlatform AuthToken app registration client id: $($entraOutputs.authTokenAppRegistrationClientId.value)"
+Write-Host "Static Web App sign-in app registration client id: $staticWebAppAuthClientId"
+
+# App Role Assignments
+& "$env:PIPELINE_WORKSPACE/templates/pipelines/azure/scripts/sync-app-role-assignments.ps1" `
+  -assignments $entraOutputs.appRoleAssignments.value
+
+# Static Web App sign-in
+if ("$($parameters.appRegistrationClientId.value)" -ne "$staticWebAppAuthClientId") {
+  throw "Parameter appRegistrationClientId [$($parameters.appRegistrationClientId.value)] in [$parametersFilePath] does not match the Static Web App sign-in app registration [$staticWebAppAuthClientId]."
+}
 
 Write-Host "Finished deployment of [$resourceGroupName]"

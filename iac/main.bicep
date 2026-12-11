@@ -22,7 +22,7 @@ param organization string
 @description('Azure Devops Project.')
 param project string
 
-@description('Client ID of the Entra app registration used for sign-in to the Static Web App in dev.')
+@description('Client ID of the swaauth app registration in entra.bicep, used for sign-in to the Static Web App in dev.')
 param appRegistrationClientId string = ''
 
 @secure()

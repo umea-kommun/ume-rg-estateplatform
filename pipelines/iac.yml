@@ -10,7 +10,7 @@ resources:
     - repository: templates
       type: git
       name: Turkos/ume-pipeline-templates
-      ref: refs/tags/release/v260629T1533-18638
+      ref: refs/tags/release/v261102T1541-20830
 
 parameters:
   - name: environment

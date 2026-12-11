@@ -1,0 +1,11 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+      "authTokenAppRegistrationAssignedGroups": {
+        "value": [
+          { "name": "D All Users", "objectId": "66b557db-5b40-4d9d-a36c-6a5b859cd2d1" }
+        ]
+      }
+    }
+  }
