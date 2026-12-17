@@ -32,6 +32,7 @@
 					:key="room.id"
 					:room="room"
 					:focusedRoomId="focusedRoomId"
+					:fault-report-count="faultReportCounts?.get(room.id) ?? 0"
 					:class="{
 						'px-6': !noPadding,
 					}"
@@ -67,6 +68,7 @@ const props = defineProps<{
 	rooms: IBuildingRoom[];
 	focusedRoomId?: number | null;
 	noPadding?: boolean;
+	faultReportCounts?: ReadonlyMap<number, number>;
 }>();
 
 const emit = defineEmits(['room-click']);

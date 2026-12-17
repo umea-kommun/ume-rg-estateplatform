@@ -22,7 +22,10 @@ export const workOrderTypeIcon = (order: WorkOrderListItem) =>
 
 // Until Pythagoras has answered, including failed sends, the order is just "sent".
 // A dismissed order never reaches Pythagoras, so it reads as closed.
-export const workOrderStatusKey = (order: WorkOrderListItem) =>
+export type WorkOrderStatusSource = Pick<WorkOrderListItem, 'displayStatus'> &
+	Partial<Pick<WorkOrderListItem, 'syncStatus'>>;
+
+export const workOrderStatusKey = (order: WorkOrderStatusSource) =>
 	order.displayStatus ??
 	(order.syncStatus === 'Dismissed' ? 'closed' : 'sent');
 

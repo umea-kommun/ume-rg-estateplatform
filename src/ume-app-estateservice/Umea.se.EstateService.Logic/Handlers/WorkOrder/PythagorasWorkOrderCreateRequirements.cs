@@ -24,7 +24,7 @@ internal static class PythagorasWorkOrderCreateRequirements
             [PythagorasWorkOrderType.FacilityService] = new(Category: false, OperatingGroup: true),
             [PythagorasWorkOrderType.TownHallService] = new(Category: false, OperatingGroup: true),
             // SpaceRequirement: Pythagoras marks both category and operating group
-            // MANDATORY_WHEN_CREATED. We supply a category (classifier pick, else the configured
+            // MANDATORY_WHEN_CREATED. We supply a category (analyzer pick, else the configured
             // default), but deliberately do not send an operating group: existing type-3 orders
             // are routed to varying geographic/role driftgrupper (e.g. Västra, Fastighetsförvaltare)
             // by Pythagoras's own assignment rules based on the bound object. Sending a single

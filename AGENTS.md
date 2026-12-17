@@ -11,7 +11,7 @@ separately but are commonly changed together in one PR.
 - **FusionCache** (memory + Azure Blob L2) for image and read-heavy caching
 - **Microsoft.Extensions.Http.Resilience** (Polly) for outbound Pythagoras calls
 - **JWT bearer** auth against Umeå's internal token service
-- **Azure OpenAI** via `Microsoft.Extensions.AI` for WorkOrder category classification (uses the centralized AI Foundry resource in `ume-rg-general`, not a repo-owned OpenAI resource)
+- **Azure OpenAI** via `Microsoft.Extensions.AI` for WorkOrder analysis — display title, category suggestion and public visibility (uses the centralized AI Foundry resource in `ume-rg-general`, not a repo-owned OpenAI resource)
 - **xUnit.net v2** + **Shouldly** for backend tests; **Swashbuckle** for OpenAPI
 - **Bicep** + **Azure DevOps** pipelines for IaC and CI/CD
 - **Vue 3** + **TypeScript**, **Vuetify 4**, **Vite 6**, and **Vitest** for the frontend

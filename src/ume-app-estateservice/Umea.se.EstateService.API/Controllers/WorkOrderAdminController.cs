@@ -16,7 +16,7 @@ namespace Umea.se.EstateService.API.Controllers;
 [Produces("application/json")]
 [Route(ApiRoutes.WorkOrders)]
 [AuthorizeApiKey]
-public class WorkOrderAdminController(IWorkOrderHandler workOrderHandler) : ControllerBase
+public class WorkOrderAdminController(IWorkOrderHandler workOrderHandler, WorkOrderProcessor workOrderProcessor) : ControllerBase
 {
     [HttpGet("failed/count")]
     [SwaggerOperation(Summary = "Count failed work orders", Description = "Number of permanently failed work orders awaiting admin remediation.")]
@@ -54,5 +54,25 @@ public class WorkOrderAdminController(IWorkOrderHandler workOrderHandler) : Cont
     public async Task<ActionResult<FailedWorkOrderModel>> DismissFailedWorkOrderAsync(Guid id, CancellationToken cancellationToken)
     {
         return Ok(await workOrderHandler.AdminDismissWorkOrderAsync(id, cancellationToken));
+    }
+
+    /// <summary>Runs one backfill pass; call again while Remaining drops.</summary>
+    /// <example><code>POST /api/v1.0/workorders/analysis/backfill?limit=50</code></example>
+    [HttpPost("analysis/backfill")]
+    [SwaggerOperation(Summary = "Backfill work order analysis", Description = "Generates the missing titles and visibility assessments of submitted work orders, newest first, up to the limit (1–200). Categories are not changed.")]
+    [SwaggerResponse(StatusCodes.Status200OK, "Backfill result.", typeof(WorkOrderAnalysisBackfillModel))]
+    public async Task<ActionResult<WorkOrderAnalysisBackfillModel>> BackfillAnalysisAsync([FromQuery] int limit = 50, CancellationToken cancellationToken = default)
+    {
+        return Ok(await workOrderProcessor.BackfillAnalysisAsync(Math.Clamp(limit, 1, 200), cancellationToken));
+    }
+
+    /// <summary>Clears visibility assessments so the backfill redoes them, e.g. after a prompt change.</summary>
+    /// <example><code>POST /api/v1.0/workorders/analysis/visibility/reset?days=7</code></example>
+    [HttpPost("analysis/visibility/reset")]
+    [SwaggerOperation(Summary = "Reset fault report visibility", Description = "Clears the visibility assessment of fault reports submitted in the last days (1 up to PublicMaxAgeDays, default 30). They are not listed on their building until the backfill has assessed them again.")]
+    [SwaggerResponse(StatusCodes.Status200OK, "Number of reset fault reports and the days used.", typeof(WorkOrderVisibilityResetModel))]
+    public async Task<ActionResult<WorkOrderVisibilityResetModel>> ResetVisibilityAsync([FromQuery] int days = 30, CancellationToken cancellationToken = default)
+    {
+        return Ok(await workOrderProcessor.ResetVisibilityAsync(days, cancellationToken));
     }
 }

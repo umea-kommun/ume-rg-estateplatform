@@ -18,6 +18,17 @@ vi.mock('@/utils/useFeatureFlags', () => ({
 	useFeatureFlags: () => ({ isEnabled: () => true }),
 }));
 
+const workOrders = vi.hoisted(() => ({
+	list: [] as { roomId: number | null }[],
+}));
+
+vi.mock('@/utils/useBuildingWorkOrders', async () => {
+	const { ref } = await import('vue');
+	return {
+		useBuildingWorkOrders: () => ({ orders: ref(workOrders.list) }),
+	};
+});
+
 const viewport = vi.hoisted(() => ({ isMobile: { value: false } }));
 
 vi.mock('@/components/estate/useEstateIsMobile', () => ({
@@ -52,6 +63,7 @@ const TabsStub = defineComponent({
 const focusRoom = vi.fn();
 
 const RoomsStub = defineComponent({
+	props: { faultReportCounts: Map },
 	emits: ['room-selected', 'update:floor'],
 	setup(_, { expose }) {
 		expose({ focusRoom });
@@ -123,6 +135,7 @@ const mountDetails = () => {
 				'building-rooms': RoomsStub,
 				'building-contact-panel': true,
 				'building-document-panel': true,
+				'building-existing-fault-reports': true,
 				'v-tabs': TabsStub,
 				'v-tab': { template: '<button><slot /></button>' },
 			},
@@ -168,6 +181,25 @@ describe('BuildingDetails', () => {
 		focusRoom.mockClear();
 		displayAtOpenRoom.value = null;
 		viewport.isMobile.value = false;
+		workOrders.list = [];
+	});
+
+	test('passes the number of fault reports per room to the room list', async () => {
+		workOrders.list = [
+			{ roomId: 10 },
+			{ roomId: 10 },
+			{ roomId: 11 },
+			{ roomId: null },
+		];
+		const wrapper = mountDetails();
+		await flushPromises();
+
+		expect(
+			Object.fromEntries(
+				wrapper.findComponent(RoomsStub).props('faultReportCounts') ??
+					[]
+			)
+		).toEqual({ 10: 2, 11: 1 });
 	});
 
 	test('opens a clicked room only once the blueprint pane is visible, so it does not open fullscreen', async () => {

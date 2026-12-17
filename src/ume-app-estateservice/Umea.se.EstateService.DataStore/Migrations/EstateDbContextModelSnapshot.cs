@@ -514,6 +514,9 @@ namespace Umea.se.EstateService.DataStore.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<bool?>("IsPublic")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Location")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
@@ -538,6 +541,10 @@ namespace Umea.se.EstateService.DataStore.Migrations
 
                     b.Property<DateTimeOffset?>("PerformedDescriptionAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("PublicTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("PythagorasStatusCategory")
                         .HasMaxLength(64)
@@ -582,11 +589,19 @@ namespace Umea.se.EstateService.DataStore.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasColumnName("SyncStatus");
 
+                    b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<Guid>("Uid")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("VisibilityReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<int>("WorkOrderTypeId")
                         .HasColumnType("int");

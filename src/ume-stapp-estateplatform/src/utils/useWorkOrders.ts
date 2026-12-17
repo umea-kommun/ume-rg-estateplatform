@@ -6,6 +6,8 @@ import { createHttpClient } from '@/utils/httpClient';
 
 export interface WorkOrderListItem {
 	id: string;
+	/** AI-generated title; null when unavailable — fall back to `description`. */
+	title: string | null;
 	workOrderType: string | null;
 	workOrderNumber: string | null;
 	buildingId: number | null;

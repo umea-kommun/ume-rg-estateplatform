@@ -48,6 +48,19 @@ public class WorkOrderRepository(EstateDbContext dbContext) : IWorkOrderReposito
             .FirstOrDefaultAsync(e => e.Uid == uid && (e.CreatedByEmail == normalizedEmail || e.NotifierEmail == normalizedEmail), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<WorkOrderEntity>> GetPublicByBuildingAsync(int buildingId, DateTimeOffset submittedAfter, CancellationToken cancellationToken = default)
+    {
+        return await dbContext.WorkOrders
+            .AsNoTracking()
+            .Where(e => e.BuildingId == buildingId
+                && e.SyncStatus == WorkOrderSyncStatus.Submitted
+                && e.IsPublic == true
+                && e.PublicTitle != null
+                && e.SubmittedAt > submittedAfter)
+            .OrderByDescending(e => e.SubmittedAt)
+            .ToListAsync(cancellationToken);
+    }
+
     // Admin overload: no email scoping. Tracking (no AsNoTracking) so the retry/dismiss paths
     // can mutate and persist the returned entity.
     public async Task<WorkOrderEntity?> GetByUidAsync(Guid uid, CancellationToken cancellationToken = default)
@@ -124,6 +137,62 @@ public class WorkOrderRepository(EstateDbContext dbContext) : IWorkOrderReposito
             .Select(e => e.Id)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<WorkOrderEntity>> GetMissingAnalysisAsync(bool titles, bool visibility, int faultReportTypeId, DateTimeOffset visibilityAfter, int limit, CancellationToken cancellationToken = default)
+    {
+        return await MissingAnalysis(titles, visibility, faultReportTypeId, visibilityAfter)
+            .AsNoTracking()
+            .OrderByDescending(e => e.SubmittedAt)
+            .ThenByDescending(e => e.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountMissingAnalysisAsync(bool titles, bool visibility, int faultReportTypeId, DateTimeOffset visibilityAfter, CancellationToken cancellationToken = default)
+        => MissingAnalysis(titles, visibility, faultReportTypeId, visibilityAfter).CountAsync(cancellationToken);
+
+    private IQueryable<WorkOrderEntity> MissingAnalysis(bool titles, bool visibility, int faultReportTypeId, DateTimeOffset visibilityAfter) =>
+        dbContext.WorkOrders.Where(e => e.SyncStatus == WorkOrderSyncStatus.Submitted
+            && ((titles && e.Title == null)
+                || (visibility && e.IsPublic == null && e.WorkOrderTypeId == faultReportTypeId && e.SubmittedAt > visibilityAfter)));
+
+    public Task<int> ResetVisibilityAsync(int workOrderTypeId, DateTimeOffset submittedAfter, CancellationToken cancellationToken = default) =>
+        dbContext.WorkOrders
+            .Where(e => e.SyncStatus == WorkOrderSyncStatus.Submitted
+                && e.WorkOrderTypeId == workOrderTypeId
+                && e.SubmittedAt > submittedAfter
+                && e.IsPublic != null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.IsPublic, (bool?)null)
+                .SetProperty(e => e.PublicTitle, (string?)null)
+                .SetProperty(e => e.VisibilityReason, (string?)null), cancellationToken);
+
+    public async Task FillMissingAnalysisAsync(int id, string? title, bool? isPublic, string? publicTitle, string? visibilityReason, CancellationToken cancellationToken = default)
+    {
+        // Conditional single-column updates, so a concurrent status refresh or a value set
+        // meanwhile is never overwritten.
+        if (title is not null)
+        {
+            await dbContext.WorkOrders
+                .Where(e => e.Id == id && e.Title == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Title, title), cancellationToken);
+        }
+
+        if (isPublic is not null)
+        {
+            await dbContext.WorkOrders
+                .Where(e => e.Id == id && e.IsPublic == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(e => e.IsPublic, isPublic)
+                    .SetProperty(e => e.PublicTitle, publicTitle)
+                    .SetProperty(e => e.VisibilityReason, visibilityReason), cancellationToken);
+        }
+    }
+
+    public Task ReleaseStatusClaimAsync(int id, DateTimeOffset claimedAt, DateTimeOffset? previous, CancellationToken cancellationToken = default) =>
+        dbContext.WorkOrders
+            .Where(e => e.Id == id && e.StatusCheckedAt == claimedAt)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.StatusCheckedAt, previous), cancellationToken);
 
     public async Task SaveStatusesAsync(IReadOnlyList<WorkOrderEntity> workOrders, CancellationToken cancellationToken = default)
     {

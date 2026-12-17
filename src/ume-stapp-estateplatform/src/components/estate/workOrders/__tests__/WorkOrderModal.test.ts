@@ -69,6 +69,15 @@ describe('WorkOrderModal', () => {
 		);
 	});
 
+	test('shows the generated title with the type as a sub label', () => {
+		const wrapper = mountModal(
+			workOrder({ title: 'Trasig ytterdörr på plan 2' })
+		);
+
+		expect(wrapper.find('h2').text()).toBe('Trasig ytterdörr på plan 2');
+		expect(wrapper.find('.type-label').text()).toBe('Felanmälan');
+	});
+
 	test('falls back to the stored building name and skips a missing image', () => {
 		const wrapper = mountModal(
 			workOrder({ buildingId: 12, buildingName: '983-01' })

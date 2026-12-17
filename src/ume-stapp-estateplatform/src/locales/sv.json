@@ -365,6 +365,19 @@
 				"showFewerRooms": "Visa färre rum"
 			}
 		},
+		"buildingFaultReports": {
+			"summary": "{count} pågående felanmälan i byggnaden | {count} pågående felanmälningar i byggnaden",
+			"show": "Visa",
+			"roomCount": "{count} pågående felanmälan | {count} pågående felanmälningar",
+			"title": "Pågående felanmälningar",
+			"hint": "Fel som redan är anmälda i byggnaden. Ärenden som rör till exempel lås och larm visas inte här.",
+			"outdoor": "Utvändigt",
+			"room": "Rum {room}",
+			"floorRoom": "Våning {floor} · Rum {room}",
+			"roomMatchesTitle": "Redan anmält här",
+			"outdoorMatchesTitle": "Redan anmält utvändigt",
+			"matchesHint": "Ser du ditt fel här behöver du inte anmäla det igen. Gäller det något annat, fortsätt nedan."
+		},
 		"buildingContact": {
 			"valueMissing": "Ej angivet",
 			"propertyManager": "Fastighetsförvaltare",

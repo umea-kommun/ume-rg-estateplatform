@@ -13,6 +13,7 @@ using Umea.se.EstateService.Shared.Data;
 using Umea.se.EstateService.Shared.Data.Entities;
 using Umea.se.EstateService.Shared.Data.Enums;
 using Umea.se.EstateService.Shared.Infrastructure;
+using Umea.se.EstateService.Shared.Models;
 using Umea.se.EstateService.Test.TestHelpers;
 
 namespace Umea.se.EstateService.Test.Handlers;
@@ -21,7 +22,7 @@ namespace Umea.se.EstateService.Test.Handlers;
 /// Unit tests for WorkOrderProcessor focused on the outgoing Pythagoras create payload.
 /// These exist because Pythagoras rejects creates when its per-type WorkOrderFieldSetting
 /// declares a field MANDATORY_WHEN_CREATED and the payload omits it. The processor is
-/// responsible for filling those fields from classifier output or configured defaults.
+/// responsible for filling those fields from analyzer output or configured defaults.
 /// </summary>
 public class WorkOrderProcessorTests : IDisposable
 {
@@ -29,7 +30,7 @@ public class WorkOrderProcessorTests : IDisposable
     private readonly EstateDbContext _dbContext;
     private readonly IWorkOrderRepository _repository;
     private readonly FakePythagorasClient _fakeClient;
-    private readonly StubCategoryClassifier _classifier;
+    private readonly StubWorkOrderAnalyzer _analyzer;
     private readonly StubFileStorage _fileStorage;
     private readonly WorkOrderProcessor _processor;
 
@@ -53,22 +54,22 @@ public class WorkOrderProcessorTests : IDisposable
         _fakeClient = new FakePythagorasClient();
         _fakeClient.SetCreateWorkOrderResult(new WorkOrderDto { Id = 555 });
 
-        _classifier = new StubCategoryClassifier();
+        _analyzer = new StubWorkOrderAnalyzer();
         _fileStorage = new StubFileStorage();
         _processor = new WorkOrderProcessor(
             _repository,
             _fakeClient,
-            _classifier,
+            _analyzer,
             _fileStorage,
             CreateConfig(),
             NullLogger<WorkOrderProcessor>.Instance);
     }
 
     [Fact]
-    public async Task BuildingService_NoClassifierMatch_UsesConfiguredDefaultCategoryId()
+    public async Task BuildingService_NoAnalyzerMatch_UsesConfiguredDefaultCategoryId()
     {
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([]); // classifier gives nothing
+        _analyzer.SetSuggestions([]); // analyzer gives no category
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -81,10 +82,10 @@ public class WorkOrderProcessorTests : IDisposable
     public async Task BuildingService_FallbackCategory_IsNotPersistedOnEntity()
     {
         // Invariant: the configured fallback goes into the outgoing Pythagoras payload only.
-        // workOrder.CategoryId must remain null so stored data reflects the classifier's
+        // workOrder.CategoryId must remain null so stored data reflects the analyzer's
         // actual decision (here: no suggestion), not a fabricated one.
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([]);
+        _analyzer.SetSuggestions([]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -94,12 +95,12 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task BuildingService_LowConfidenceClassifierHit_IsNotPersistedOnEntity()
+    public async Task BuildingService_LowConfidenceAnalyzerHit_IsNotPersistedOnEntity()
     {
-        // Invariant: below-threshold classifier picks are ignored end-to-end — neither
-        // written to the entity nor sent to Pythagoras as a classifier decision.
+        // Invariant: below-threshold analyzer picks are ignored end-to-end — neither
+        // written to the entity nor sent to Pythagoras as a analyzer decision.
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -108,10 +109,10 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task BuildingService_HighConfidenceClassifierHit_IsPersistedOnEntity()
+    public async Task BuildingService_HighConfidenceAnalyzerHit_IsPersistedOnEntity()
     {
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 83, CategoryName = "Utemiljö", Confidence = 0.9 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 83, CategoryName = "Utemiljö", Confidence = 0.9 }]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -120,10 +121,10 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task BuildingService_ClassifierHit_UsesClassifierCategory()
+    public async Task BuildingService_AnalyzerHit_UsesAnalyzerCategory()
     {
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 83, CategoryName = "Utemiljö", Confidence = 0.9 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 83, CategoryName = "Utemiljö", Confidence = 0.9 }]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -132,28 +133,28 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task BuildingService_LowConfidenceClassifierHit_FallsBackToConfiguredDefault()
+    public async Task BuildingService_LowConfidenceAnalyzerHit_FallsBackToConfiguredDefault()
     {
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
         CreatePythagorasWorkOrderRequest payload = _fakeClient.CreateWorkOrderPayloads.ShouldHaveSingleItem();
-        // 0.2 is below the 0.75 default threshold — the classifier pick is ignored in favor of the configured default.
+        // 0.2 is below the 0.75 default threshold — the analyzer pick is ignored in favor of the configured default.
         payload.CategoryId.ShouldBe(82);
     }
 
     [Fact]
-    public async Task BuildingService_LoweredThreshold_AcceptsLowConfidenceClassifierHit()
+    public async Task BuildingService_LoweredThreshold_AcceptsLowConfidenceAnalyzerHit()
     {
-        ApplicationConfig config = CreateConfig(classifierThreshold: 0.1);
+        ApplicationConfig config = CreateConfig(analyzerThreshold: 0.1);
         WorkOrderProcessor processor = new(
-            _repository, _fakeClient, _classifier, _fileStorage,
+            _repository, _fakeClient, _analyzer, _fileStorage,
             config, NullLogger<WorkOrderProcessor>.Instance);
 
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 84, CategoryName = "Miljötillsyn", Confidence = 0.2 }]);
 
         await processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -211,13 +212,13 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task SpaceRequirement_NoClassifierMatch_UsesConfiguredCategoryAndAssignmentSuggestion()
+    public async Task SpaceRequirement_NoAnalyzerMatch_UsesConfiguredCategoryAndAssignmentSuggestion()
     {
         // Förändrade lokalbehov: category is MANDATORY_WHEN_CREATED (fall back to configured
-        // default when the classifier has no confident pick), but the driftgrupp is assigned by
+        // default when the analyzer has no confident pick), but the driftgrupp is assigned by
         // Pythagoras via its own routing — like ErrorReport — so we don't supply one.
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.SpaceRequirement);
-        _classifier.SetSuggestions([]);
+        _analyzer.SetSuggestions([]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -247,33 +248,135 @@ public class WorkOrderProcessorTests : IDisposable
     }
 
     [Fact]
-    public async Task SpaceRequirement_UserChosenCategory_SkipsClassifierAndUsesIt()
+    public async Task SpaceRequirement_UserChosenCategory_IsKeptOverAnalyzerSuggestion()
     {
         // When the user picked a category up front it is persisted on the entity. The processor
-        // must honor it and never invoke the classifier or fall back to the configured default,
-        // even if the classifier would have produced a confident (different) suggestion.
+        // must honor it and never fall back to the configured default or to the analyzer, even
+        // if the analyzer would have produced a confident (different) suggestion.
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.SpaceRequirement, categoryId: 91);
-        _classifier.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 89, CategoryName = "Generella utredningar", Confidence = 1.0 }]);
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 89, CategoryName = "Generella utredningar", Confidence = 1.0 }]);
 
         await _processor.ProcessPendingAsync(CancellationToken.None);
 
         CreatePythagorasWorkOrderRequest payload = _fakeClient.CreateWorkOrderPayloads.ShouldHaveSingleItem();
-        payload.CategoryId.ShouldBe(91); // user pick — not the classifier (89) nor the default
+        payload.CategoryId.ShouldBe(91); // user pick — not the analyzer (89) nor the default
         payload.OperatingGroupId.ShouldBeNull();
         payload.UseAssignmentSuggestion.ShouldBe(true);
+
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.CategoryId.ShouldBe(91);
     }
 
     [Fact]
-    public async Task BuildingService_NoClassifierHitNoDefault_MarksWorkOrderFailed()
+    public async Task AnalyzedTitle_IsPersistedOnEntity()
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
+        _analyzer.SetTitle("Trasig dörr på plan 2");
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.Title.ShouldBe("Trasig dörr på plan 2");
+    }
+
+    [Fact]
+    public async Task AnalyzedTitle_LongerThanColumn_IsTruncated()
+    {
+        // The model is not bound by the "max 80 tecken" instruction; the column is nvarchar(200).
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
+        _analyzer.SetTitle(new string('a', 260));
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.Title!.Length.ShouldBe(200);
+    }
+
+    [Fact]
+    public async Task UserChosenCategory_StillGetsAnalyzedTitle()
+    {
+        // Regression guard: title generation must not be skipped just because the user picked
+        // a category — the portal shows the title for every order.
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.SpaceRequirement, categoryId: 91);
+        _analyzer.SetTitle("Behov av fler kontorsplatser");
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        _analyzer.CallCount.ShouldBe(1);
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.Title.ShouldBe("Behov av fler kontorsplatser");
+    }
+
+    [Fact]
+    public async Task AllAnalysisAlreadyStored_AsksForNothing()
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(
+            PythagorasWorkOrderType.SpaceRequirement, categoryId: 91, title: "Redan satt", isPublic: false);
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        _analyzer.LastIncludeTitle.ShouldBe(false);
+        _analyzer.LastIncludeCategories.ShouldBe(false);
+        _analyzer.LastIncludeVisibility.ShouldBe(false);
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.Title.ShouldBe("Redan satt");
+    }
+
+    [Fact]
+    public async Task AnalysisFailure_StillSubmitsWithoutTitleOrCategory()
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
+        _analyzer.SetFailure(new InvalidOperationException("model unavailable"));
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        _fakeClient.CreateWorkOrderPayloads.ShouldHaveSingleItem().CategoryId.ShouldBe(82); // configured default
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.Title.ShouldBeNull();
+        reloaded.CategoryId.ShouldBeNull();
+        reloaded.IsPublic.ShouldBeNull();
+        reloaded.SyncStatus.ShouldBe(WorkOrderSyncStatus.Submitted);
+    }
+
+    [Fact]
+    public async Task AnalyzedVisibility_Public_IsPersistedWithPublicTitle()
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.ErrorReport);
+        _analyzer.SetVisibility(true, "Trasig belysning i korridor", "Ofarligt fel");
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.IsPublic.ShouldBe(true);
+        reloaded.PublicTitle.ShouldBe("Trasig belysning i korridor");
+        reloaded.VisibilityReason.ShouldBe("Ofarligt fel");
+    }
+
+    [Fact]
+    public async Task AnalyzedVisibility_Hidden_IsPersistedWithoutPublicTitle()
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.ErrorReport);
+        _analyzer.SetVisibility(false, null, "Rör lås");
+
+        await _processor.ProcessPendingAsync(CancellationToken.None);
+
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(workOrder.Uid, workOrder.CreatedByEmail))!;
+        reloaded.IsPublic.ShouldBe(false);
+        reloaded.PublicTitle.ShouldBeNull();
+        reloaded.VisibilityReason.ShouldBe("Rör lås");
+    }
+
+    [Fact]
+    public async Task BuildingService_NoAnalyzerHitNoDefault_MarksWorkOrderFailed()
     {
         // Rebuild processor with config missing the BuildingService default
         ApplicationConfig bareConfig = CreateConfig(includeBuildingServiceDefault: false);
         WorkOrderProcessor processor = new(
-            _repository, _fakeClient, _classifier, _fileStorage,
+            _repository, _fakeClient, _analyzer, _fileStorage,
             bareConfig, NullLogger<WorkOrderProcessor>.Instance);
 
         WorkOrderEntity workOrder = await SeedPendingAsync(PythagorasWorkOrderType.BuildingService);
-        _classifier.SetSuggestions([]);
+        _analyzer.SetSuggestions([]);
 
         await processor.ProcessPendingAsync(CancellationToken.None);
 
@@ -492,9 +595,217 @@ public class WorkOrderProcessorTests : IDisposable
     ];
 
     private WorkOrderProcessor CreateProcessor(bool statusSyncEnabled) => new(
-        _repository, _fakeClient, _classifier, _fileStorage,
+        _repository, _fakeClient, _analyzer, _fileStorage,
         CreateConfig(statusSyncEnabled: statusSyncEnabled),
         NullLogger<WorkOrderProcessor>.Instance);
+
+    [Fact]
+    public async Task Backfill_FillsTitleAndVisibility_AndLeavesCategoryAndStatusAlone()
+    {
+        WorkOrderEntity order = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, categoryId: 82);
+        _analyzer.SetTitle("Trasig belysning");
+        _analyzer.SetSuggestions([new WorkOrderCategorySuggestion { CategoryId = 83, CategoryName = "Utemiljö", Confidence = 0.9 }]);
+        _analyzer.SetVisibility(true, "Trasig belysning i korridor", "Ofarligt fel");
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        result.Analyzed.ShouldBe(1);
+        result.Titled.ShouldBe(1);
+        result.Assessed.ShouldBe(1);
+        result.Remaining.ShouldBe(0);
+        result.Error.ShouldBeNull();
+        _analyzer.LastIncludeCategories.ShouldBe(false);
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(order.Uid, order.CreatedByEmail))!;
+        reloaded.Title.ShouldBe("Trasig belysning");
+        reloaded.IsPublic.ShouldBe(true);
+        reloaded.PublicTitle.ShouldBe("Trasig belysning i korridor");
+        reloaded.VisibilityReason.ShouldBe("Ofarligt fel");
+        reloaded.CategoryId.ShouldBe(82);
+        reloaded.PythagorasStatusName.ShouldBe("Registrerad");
+        reloaded.SyncStatus.ShouldBe(WorkOrderSyncStatus.Submitted);
+    }
+
+    [Fact]
+    public async Task Backfill_KeepsExistingValues_AndOnlyAssessesRecentFaultReports()
+    {
+        WorkOrderEntity titled = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, title: "Redan satt");
+        WorkOrderEntity order = await SeedForBackfillAsync(PythagorasWorkOrderType.BuildingService);
+        WorkOrderEntity oldTitled = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, title: "Gammal", submittedDaysAgo: 40);
+        _analyzer.SetTitle("Ny titel");
+        _analyzer.SetVisibility(false, null, "Rör lås");
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        result.Analyzed.ShouldBe(2);
+        WorkOrderEntity reloadedTitled = (await _repository.GetByUidAsync(titled.Uid, titled.CreatedByEmail))!;
+        reloadedTitled.Title.ShouldBe("Redan satt");
+        reloadedTitled.IsPublic.ShouldBe(false);
+        // The stub answers visibility for any type; the processor stores what the analyzer returns.
+        (await _repository.GetByUidAsync(order.Uid, order.CreatedByEmail))!.Title.ShouldBe("Ny titel");
+        (await _repository.GetByUidAsync(oldTitled.Uid, oldTitled.CreatedByEmail))!.IsPublic.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Backfill_StopsAfterRepeatedFailures_AndKeepsTheOrders()
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport);
+        }
+        _analyzer.SetFailure(new InvalidOperationException("HTTP 401 (PermissionDenied)"));
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        _analyzer.CallCount.ShouldBe(3);
+        result.Analyzed.ShouldBe(0);
+        result.Remaining.ShouldBe(4);
+        result.Error.ShouldBe("HTTP 401 (PermissionDenied)");
+    }
+
+    [Fact]
+    public async Task Backfill_SkipsAnOrderTheAiFailsOn_AndKeepsItPrivate()
+    {
+        WorkOrderEntity failing = await SeedForBackfillAsync(
+            PythagorasWorkOrderType.ErrorReport, description: "Hot mot personal i entrén\nMer text");
+        await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, submittedDaysAgo: 2);
+        _analyzer.SetFailureFor("Hot mot personal i entrén\nMer text", new InvalidOperationException("content_filter"));
+        _analyzer.SetTitle("Trasig lampa");
+        _analyzer.SetVisibility(true, "Trasig lampa", "Ofarligt fel");
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        result.Analyzed.ShouldBe(1);
+        result.Remaining.ShouldBe(0);
+        result.Error.ShouldBe("content_filter");
+        WorkOrderEntity reloaded = (await _repository.GetByUidAsync(failing.Uid, failing.CreatedByEmail))!;
+        reloaded.Title.ShouldBe("Hot mot personal i entrén");
+        reloaded.IsPublic.ShouldBe(false);
+        reloaded.PublicTitle.ShouldBeNull();
+        reloaded.VisibilityReason.ShouldBe("Kunde inte bedömas av AI.");
+    }
+
+    [Fact]
+    public async Task Backfill_KeepsFailuresAfterTheLastSuccess_ForTheNextPass()
+    {
+        await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, submittedDaysAgo: 2);
+        WorkOrderEntity failing = await SeedForBackfillAsync(
+            PythagorasWorkOrderType.ErrorReport, description: "Oklart", submittedDaysAgo: 3);
+        _analyzer.SetFailureFor("Oklart", new InvalidOperationException("HTTP 503"));
+        _analyzer.SetTitle("Titel");
+        _analyzer.SetVisibility(false, null, "Rör lås");
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        result.Remaining.ShouldBe(1);
+        (await _repository.GetByUidAsync(failing.Uid, failing.CreatedByEmail))!.IsPublic.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Backfill_UsesTheDescriptionAsTitle_WhenTheAiGivesNone()
+    {
+        WorkOrderEntity order = await SeedForBackfillAsync(
+            PythagorasWorkOrderType.BuildingService, description: "Flytta möbler i rum 101");
+        _analyzer.SetTitle(null);
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        result.Remaining.ShouldBe(0);
+        (await _repository.GetByUidAsync(order.Uid, order.CreatedByEmail))!.Title.ShouldBe("Flytta möbler i rum 101");
+    }
+
+    [Fact]
+    public async Task Backfill_WithTitlesOff_OnlyCountsMissingVisibility_AndDrains()
+    {
+        // Untitled orders must not hold the backlog when titles are not produced.
+        await SeedForBackfillAsync(PythagorasWorkOrderType.BuildingService);
+        WorkOrderEntity assessed = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport);
+        await _repository.FillMissingAnalysisAsync(assessed.Id, null, false, null, null);
+        for (int i = 0; i < 3; i++)
+        {
+            await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, submittedDaysAgo: 2);
+        }
+        _analyzer.SetBackfillScope(titles: false, visibility: true);
+        _analyzer.SetVisibility(false, null, "Rör lås");
+
+        WorkOrderAnalysisBackfillModel first = await _processor.BackfillAnalysisAsync(2, CancellationToken.None);
+        WorkOrderAnalysisBackfillModel second = await _processor.BackfillAnalysisAsync(2, CancellationToken.None);
+
+        first.Assessed.ShouldBe(2);
+        first.Remaining.ShouldBe(1);
+        second.Assessed.ShouldBe(1);
+        second.Remaining.ShouldBe(0);
+        _analyzer.CallCount.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Backfill_WithNothingProduced_HasNothingToDo()
+    {
+        await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport);
+        _analyzer.SetBackfillScope(titles: false, visibility: false);
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(50, CancellationToken.None);
+
+        _analyzer.CallCount.ShouldBe(0);
+        result.Remaining.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Backfill_TakesAtMostTheLimit()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            await SeedForBackfillAsync(PythagorasWorkOrderType.BuildingService);
+        }
+        _analyzer.SetTitle("Titel");
+
+        WorkOrderAnalysisBackfillModel result = await _processor.BackfillAnalysisAsync(2, CancellationToken.None);
+
+        result.Analyzed.ShouldBe(2);
+        result.Remaining.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ResetVisibility_ClearsOnlyAssessedFaultReportsWithinTheDays()
+    {
+        WorkOrderEntity recent = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, title: "Ny", submittedDaysAgo: 2);
+        WorkOrderEntity older = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, title: "Äldre", submittedDaysAgo: 10);
+        WorkOrderEntity outsideWindow = await SeedForBackfillAsync(PythagorasWorkOrderType.ErrorReport, submittedDaysAgo: 40);
+        WorkOrderEntity order = await SeedForBackfillAsync(PythagorasWorkOrderType.BuildingService);
+        foreach (WorkOrderEntity e in new[] { recent, older, outsideWindow, order })
+        {
+            await _repository.FillMissingAnalysisAsync(e.Id, null, true, "Publik titel", "Skäl");
+        }
+
+        WorkOrderVisibilityResetModel lastWeek = await _processor.ResetVisibilityAsync(7, CancellationToken.None);
+        WorkOrderVisibilityResetModel tooMany = await _processor.ResetVisibilityAsync(365, CancellationToken.None);
+
+        (lastWeek.Reset, lastWeek.Days).ShouldBe((1, 7));
+        (tooMany.Reset, tooMany.Days).ShouldBe((1, 30));
+        WorkOrderEntity reloadedRecent = (await _repository.GetByUidAsync(recent.Uid, recent.CreatedByEmail))!;
+        reloadedRecent.IsPublic.ShouldBeNull();
+        reloadedRecent.PublicTitle.ShouldBeNull();
+        reloadedRecent.VisibilityReason.ShouldBeNull();
+        reloadedRecent.Title.ShouldBe("Ny");
+        (await _repository.GetByUidAsync(older.Uid, older.CreatedByEmail))!.IsPublic.ShouldBeNull();
+        (await _repository.GetByUidAsync(outsideWindow.Uid, outsideWindow.CreatedByEmail))!.IsPublic.ShouldBe(true);
+        (await _repository.GetByUidAsync(order.Uid, order.CreatedByEmail))!.IsPublic.ShouldBe(true);
+    }
+
+    private async Task<WorkOrderEntity> SeedForBackfillAsync(
+        PythagorasWorkOrderType type, string? title = null, int? categoryId = null, int submittedDaysAgo = 1, string description = "Test")
+    {
+        WorkOrderEntity workOrder = await SeedPendingAsync(type, categoryId: categoryId, title: title);
+        workOrder.Description = description;
+        workOrder.SyncStatus = WorkOrderSyncStatus.Submitted;
+        workOrder.PythagorasWorkOrderId = 555;
+        workOrder.PythagorasStatusName = "Registrerad";
+        workOrder.SubmittedAt = DateTimeOffset.UtcNow.AddDays(-submittedDaysAgo);
+        workOrder.NextSyncAt = null;
+        await _repository.UpdateAsync(workOrder);
+        // The backfill writes with ExecuteUpdate, which bypasses tracked entities.
+        _dbContext.ChangeTracker.Clear();
+        return workOrder;
+    }
 
     private async Task<WorkOrderEntity> SeedSubmittedAsync()
     {
@@ -507,7 +818,8 @@ public class WorkOrderProcessorTests : IDisposable
         return workOrder;
     }
 
-    private async Task<WorkOrderEntity> SeedPendingAsync(PythagorasWorkOrderType type, int? categoryId = null, int? buildingId = 1933, int? roomId = null)
+    private async Task<WorkOrderEntity> SeedPendingAsync(
+        PythagorasWorkOrderType type, int? categoryId = null, int? buildingId = 1933, int? roomId = null, string? title = null, bool? isPublic = null)
     {
         WorkOrderEntity workOrder = new()
         {
@@ -517,6 +829,8 @@ public class WorkOrderProcessorTests : IDisposable
             RoomId = roomId,
             RoomName = roomId.HasValue ? "1-1012 Ateljé" : null,
             Description = "Test",
+            Title = title,
+            IsPublic = isPublic,
             WorkOrderTypeId = (int)type,
             CategoryId = categoryId,
             SyncStatus = WorkOrderSyncStatus.Pending,
@@ -530,7 +844,7 @@ public class WorkOrderProcessorTests : IDisposable
         return workOrder;
     }
 
-    private static ApplicationConfig CreateConfig(bool includeBuildingServiceDefault = true, double? classifierThreshold = null, bool statusSyncEnabled = true)
+    private static ApplicationConfig CreateConfig(bool includeBuildingServiceDefault = true, double? analyzerThreshold = null, bool statusSyncEnabled = true)
     {
         Dictionary<string, string?> data = new()
         {
@@ -555,9 +869,9 @@ public class WorkOrderProcessorTests : IDisposable
             data["WorkOrder:DefaultCategoryIdByType:2"] = "82";
         }
 
-        if (classifierThreshold.HasValue)
+        if (analyzerThreshold.HasValue)
         {
-            data["WorkOrder:CategoryClassifierMinimumConfidence"] = classifierThreshold.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            data["WorkOrder:CategoryClassifierMinimumConfidence"] = analyzerThreshold.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         IConfigurationRoot configuration = new ConfigurationBuilder()
@@ -573,16 +887,63 @@ public class WorkOrderProcessorTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private sealed class StubCategoryClassifier : IWorkOrderCategoryClassifier
+    private sealed class StubWorkOrderAnalyzer : IWorkOrderAnalyzer
     {
-        private IReadOnlyList<WorkOrderCategorySuggestion> _suggestions = [];
+        private List<WorkOrderCategorySuggestion> _suggestions = [];
+        private string? _title;
+        private bool? _isPublic;
+        private string? _publicTitle;
+        private string? _visibilityReason;
+        private Exception? _failure;
+        private readonly Dictionary<string, Exception> _failuresByDescription = [];
+        private (bool Titles, bool Visibility) _backfillScope = (true, true);
+
+        public int CallCount { get; private set; }
 
         public void SetSuggestions(IReadOnlyList<WorkOrderCategorySuggestion> suggestions)
-            => _suggestions = suggestions;
+            => _suggestions = [.. suggestions];
 
-        public Task<IReadOnlyList<WorkOrderCategorySuggestion>> ClassifyAsync(
-            string description, int workOrderTypeId, CancellationToken ct = default)
-            => Task.FromResult(_suggestions);
+        public void SetTitle(string? title) => _title = title;
+
+        public void SetVisibility(bool? isPublic, string? publicTitle, string? reason)
+            => (_isPublic, _publicTitle, _visibilityReason) = (isPublic, publicTitle, reason);
+
+        public void SetFailure(Exception failure) => _failure = failure;
+
+        public void SetFailureFor(string description, Exception failure) => _failuresByDescription[description] = failure;
+
+        public void SetBackfillScope(bool titles, bool visibility) => _backfillScope = (titles, visibility);
+
+        public bool? LastIncludeTitle { get; private set; }
+        public bool? LastIncludeCategories { get; private set; }
+        public bool? LastIncludeVisibility { get; private set; }
+
+        public (bool Titles, bool Visibility) GetBackfillScope() => _backfillScope;
+
+        public Task<WorkOrderAnalysisResult> AnalyzeAsync(
+            string description,
+            int workOrderTypeId,
+            bool includeTitle = true,
+            bool includeCategories = true,
+            bool includeVisibility = true,
+            CancellationToken ct = default)
+        {
+            CallCount++;
+            LastIncludeTitle = includeTitle;
+            LastIncludeCategories = includeCategories;
+            LastIncludeVisibility = includeVisibility;
+            Exception? failure = _failure ?? _failuresByDescription.GetValueOrDefault(description);
+            return failure is not null
+                ? Task.FromException<WorkOrderAnalysisResult>(failure)
+                : Task.FromResult(new WorkOrderAnalysisResult
+                {
+                    Title = _title,
+                    Categories = _suggestions,
+                    IsPublic = _isPublic,
+                    PublicTitle = _publicTitle,
+                    VisibilityReason = _visibilityReason
+                });
+        }
     }
 
     private sealed class StubFileStorage : IWorkOrderFileStorage

@@ -4,6 +4,7 @@ export const workOrder = (
 	overrides: Partial<WorkOrderListItem> = {}
 ): WorkOrderListItem => ({
 	id: 'one',
+	title: null,
 	workOrderType: 'errorReport',
 	workOrderNumber: null,
 	buildingId: null,

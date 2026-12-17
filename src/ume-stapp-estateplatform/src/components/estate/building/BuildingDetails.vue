@@ -52,6 +52,13 @@
 						:externalOwnerInfo="building.externalOwnerInfo"
 					/>
 
+					<building-existing-fault-reports
+						class="mx-6 mt-4"
+						:building-id="building.id"
+						:orders="faultReports"
+						source="buildingDetails"
+					/>
+
 					<hr class="mobile-actions-divider mt-8 mx-6" />
 
 					<div class="mobile-actions px-6 mt-4">
@@ -112,6 +119,7 @@
 							ref="room-list"
 							class="list"
 							:buildingId="building.id"
+							:fault-report-counts="faultReportCountsByRoom"
 							@room-selected="openRoomInBlueprint"
 							v-model:floor="selectedFloorId"
 						/>
@@ -193,6 +201,7 @@ import BuildingProperties from './BuildingProperties.vue';
 import BuildingContactPanel from './BuildingContactPanel.vue';
 import BuildingDetailsActions from './BuildingDetailsActions.vue';
 import BuildingDocumentPanel from './BuildingDocumentPanel.vue';
+import BuildingExistingFaultReports from './BuildingExistingFaultReports.vue';
 import BuildingMapToggle from './BuildingMapToggle.vue';
 import ErrorService from '@/utils/ErrorService';
 import FavoriteButton from '../favorite/FavoriteButton.vue';
@@ -200,6 +209,7 @@ import { useRoute } from 'vue-router';
 import { useEstateIsMobile } from '../useEstateIsMobile';
 import { appInsights } from '@/plugins/appInsights';
 import { useFeatureFlags } from '@/utils/useFeatureFlags';
+import { useBuildingWorkOrders } from '@/utils/useBuildingWorkOrders';
 
 const props = defineProps<{
 	buildingId: string;
@@ -209,6 +219,18 @@ const { t, locale } = useI18n();
 const store = useStore<IRootState>();
 const route = useRoute();
 const building = ref<IBuildingDetails | null>(null);
+const { orders: faultReports } = useBuildingWorkOrders(
+	computed(() => building.value?.id ?? null)
+);
+const faultReportCountsByRoom = computed(() => {
+	const counts = new Map<number, number>();
+	for (const order of faultReports.value) {
+		if (order.roomId !== null) {
+			counts.set(order.roomId, (counts.get(order.roomId) ?? 0) + 1);
+		}
+	}
+	return counts;
+});
 const selectedFloorId = ref<number | null>(null);
 
 const activeMap = ref<ActiveMapType>(ActiveMapType.Map);

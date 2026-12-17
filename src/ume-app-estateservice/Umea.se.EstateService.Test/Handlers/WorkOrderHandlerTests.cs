@@ -51,8 +51,10 @@ public class WorkOrderHandlerTests : IDisposable
             [
                 new BuildingEntity { Id = 1, Name = "Building One", PopularName = "B1", ImageIds = [7], WorkOrderTypes = [WorkOrderType.ErrorReport, WorkOrderType.BuildingService, WorkOrderType.SpaceRequirement] },
                 new BuildingEntity { Id = 2, Name = "Building Two", PopularName = "B2", ImageIds = [] },
+                new BuildingEntity { Id = 3, Name = "Gruppbostad", PopularName = "G3", ImageIds = [], BusinessType = new BusinessTypeModel { Id = 11, Name = "Bostäder - Gruppbostad" } },
             ],
-            rooms: [new RoomEntity { Id = 10, Name = "Room Ten", PopularName = "R10", BuildingId = 1 }],
+            floors: [new FloorEntity { Id = 5, Name = "Plan 2", BuildingId = 1 }],
+            rooms: [new RoomEntity { Id = 10, Name = "Room Ten", PopularName = "R10", BuildingId = 1, FloorId = 5 }],
             // SpaceRequirement (Pythagoras type 3) leaf categories the user can pick from.
             workOrderCategories:
             [
@@ -920,6 +922,168 @@ public class WorkOrderHandlerTests : IDisposable
         return entity;
     }
 
+    private async Task<WorkOrderEntity> InsertPublicCandidateAsync(
+        string publicTitle,
+        int buildingId = 1,
+        bool? isPublic = true,
+        WorkOrderSyncStatus syncStatus = WorkOrderSyncStatus.Submitted,
+        int workOrderTypeId = 1,
+        int? categoryId = null,
+        string? statusCategory = "NOT_STARTED",
+        int submittedDaysAgo = 1,
+        int? pythagorasWorkOrderId = null,
+        WorkOrderLocation? location = null,
+        int? roomId = null,
+        string? roomName = null)
+    {
+        WorkOrderEntity entity = new()
+        {
+            Uid = Guid.NewGuid(),
+            BuildingId = buildingId,
+            Location = location,
+            RoomId = roomId,
+            RoomName = roomName,
+            Description = "Privat beskrivning",
+            Title = "Privat titel",
+            IsPublic = isPublic,
+            PublicTitle = isPublic == true ? publicTitle : null,
+            WorkOrderTypeId = workOrderTypeId,
+            CategoryId = categoryId,
+            SyncStatus = syncStatus,
+            PythagorasWorkOrderId = pythagorasWorkOrderId,
+            PythagorasStatusCategory = statusCategory,
+            CreatedByEmail = "test@example.com",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-submittedDaysAgo),
+            SubmittedAt = DateTimeOffset.UtcNow.AddDays(-submittedDaysAgo),
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+        _dbContext.WorkOrders.Add(entity);
+        await _dbContext.SaveChangesAsync();
+        return entity;
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_ReturnsOnlyOpenPublicFaultReportsOnTheBuilding()
+    {
+        await InsertPublicCandidateAsync("Visas", submittedDaysAgo: 2);
+        await InsertPublicCandidateAsync("Visas också", submittedDaysAgo: 1);
+        await InsertPublicCandidateAsync("Dold", isPublic: false);
+        await InsertPublicCandidateAsync("Ej bedömd", isPublic: null);
+        await InsertPublicCandidateAsync("Annan byggnad", buildingId: 2);
+        await InsertPublicCandidateAsync("Ej skickad", syncStatus: WorkOrderSyncStatus.Pending);
+        await InsertPublicCandidateAsync("Beställning", workOrderTypeId: 2);
+        await InsertPublicCandidateAsync("Avslutad", statusCategory: "COMPLETED");
+        await InsertPublicCandidateAsync("För gammal", submittedDaysAgo: 31);
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await _handler.GetBuildingWorkOrdersAsync(1);
+
+        result.Select(e => e.Title).ShouldBe(["Visas också", "Visas"]);
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_IncludesTheSelectedRoomAndItsFloor()
+    {
+        await InsertPublicCandidateAsync("I rummet", location: WorkOrderLocation.Indoor, roomId: 10, roomName: "Room Ten", submittedDaysAgo: 3);
+        await InsertPublicCandidateAsync("Okänt rum", location: WorkOrderLocation.Indoor, roomId: 99, roomName: "Borttaget", submittedDaysAgo: 2);
+        await InsertPublicCandidateAsync("Utomhus", location: WorkOrderLocation.Outdoor);
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await _handler.GetBuildingWorkOrdersAsync(1);
+
+        BuildingWorkOrderModel outdoor = result[0];
+        outdoor.Location.ShouldBe("Outdoor");
+        outdoor.RoomId.ShouldBeNull();
+        outdoor.FloorName.ShouldBeNull();
+
+        BuildingWorkOrderModel unknownRoom = result[1];
+        unknownRoom.RoomName.ShouldBe("Borttaget");
+        unknownRoom.FloorName.ShouldBeNull();
+
+        BuildingWorkOrderModel inRoom = result[2];
+        inRoom.Location.ShouldBe("Indoor");
+        inRoom.RoomId.ShouldBe(10);
+        inRoom.RoomName.ShouldBe("Room Ten");
+        inRoom.FloorName.ShouldBe("Plan 2");
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_HidesConfiguredCategoriesEvenWhenAnalyzedAsPublic()
+    {
+        WorkOrderHandler handler = CreateHandler(CreateTestConfig(publicHiddenCategoryIds: [42]));
+        await InsertPublicCandidateAsync("Låst kategori", categoryId: 42);
+        await InsertPublicCandidateAsync("Annan kategori", categoryId: 7);
+        await InsertPublicCandidateAsync("Utan kategori");
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await handler.GetBuildingWorkOrdersAsync(1);
+
+        result.Select(e => e.Title).ShouldBe(["Annan kategori", "Utan kategori"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_HidesEverythingOnBuildingsWithAHiddenBusinessType()
+    {
+        WorkOrderHandler handler = CreateHandler(CreateTestConfig(publicHiddenBusinessTypeIds: [11]));
+        await InsertPublicCandidateAsync("Tvättstugan", buildingId: 3, pythagorasWorkOrderId: 555);
+        await InsertPublicCandidateAsync("Utan verksamhetstyp", buildingId: 2);
+
+        (await handler.GetBuildingWorkOrdersAsync(3, refresh: true)).ShouldBeEmpty();
+        (await handler.GetBuildingWorkOrdersAsync(2)).ShouldHaveSingleItem().Title.ShouldBe("Utan verksamhetstyp");
+        _statusClient.WorkOrderRequests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_WithRefresh_DropsOrdersPythagorasReportsCompleted()
+    {
+        WorkOrderEntity finished = await InsertPublicCandidateAsync("Klar", pythagorasWorkOrderId: 555);
+        WorkOrderEntity ongoing = await InsertPublicCandidateAsync("Pågår", pythagorasWorkOrderId: 556);
+        _statusClient.SetWorkOrderInfoResults(
+        [
+            new() { Id = 555, StatusId = 9, StatusName = "Avslutad", StatusCategory = "COMPLETED" },
+            new() { Id = 556, StatusId = 2, StatusName = "Pågår", StatusCategory = "ONGOING" }
+        ]);
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await _handler.GetBuildingWorkOrdersAsync(1, refresh: true);
+
+        BuildingWorkOrderModel listed = result.ShouldHaveSingleItem();
+        listed.Title.ShouldBe("Pågår");
+        listed.DisplayStatus.ShouldBe(WorkOrderDisplayStatus.InProgress);
+        (await ReloadAsync(finished.Uid)).PythagorasStatusCategory.ShouldBe("COMPLETED");
+        (await ReloadAsync(ongoing.Uid)).StatusCheckedAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_WithRefresh_KeepsSavedStatusWhenTheReadFails()
+    {
+        await InsertPublicCandidateAsync("Sparad", pythagorasWorkOrderId: 555);
+        _statusClient.SetWorkOrderInfoResults([]);
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await _handler.GetBuildingWorkOrdersAsync(1, refresh: true);
+
+        result.ShouldHaveSingleItem().DisplayStatus.ShouldBe(WorkOrderDisplayStatus.Received);
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_WithRefresh_ReleasesTheClaimWhenTheReadThrows()
+    {
+        // The owner's own refresh, with its longer timeout, must not be held back by a viewer's failed read.
+        WorkOrderEntity order = await InsertPublicCandidateAsync("Sparad", pythagorasWorkOrderId: 555);
+        _statusClient.WorkOrderInfoException = new HttpRequestException("timeout");
+
+        IReadOnlyList<BuildingWorkOrderModel> result = await _handler.GetBuildingWorkOrdersAsync(1, refresh: true);
+
+        result.ShouldHaveSingleItem().DisplayStatus.ShouldBe(WorkOrderDisplayStatus.Received);
+        (await ReloadAsync(order.Uid)).StatusCheckedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetBuildingWorkOrders_WithoutRefresh_DoesNotCallPythagoras()
+    {
+        await InsertPublicCandidateAsync("Sparad", pythagorasWorkOrderId: 555);
+
+        await _handler.GetBuildingWorkOrdersAsync(1);
+
+        _statusClient.WorkOrderRequests.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task SyncWorkOrders_RefreshesOnlyOwnersDueOrders_AndUsesInfoBatch()
     {
@@ -1552,6 +1716,7 @@ public class WorkOrderHandlerTests : IDisposable
             new WorkOrderAccessPolicy(accessConfig ?? new WorkOrderConfiguration()),
             new WorkOrderStatusSyncService(new WorkOrderRepository(_dbContext), _statusClient, _dataStore, config,
                 NullLogger<WorkOrderStatusSyncService>.Instance),
+            config,
             NullLogger<WorkOrderHandler>.Instance);
     }
 
@@ -1569,7 +1734,7 @@ public class WorkOrderHandlerTests : IDisposable
     private async Task<WorkOrderEntity> ReloadAsync(Guid uid) =>
         (await _dbContext.WorkOrders.AsNoTracking().FirstOrDefaultAsync(w => w.Uid == uid))!;
 
-    private static ApplicationConfig CreateTestConfig(bool statusSyncEnabled = true, int cooldownSeconds = 300)
+    private static ApplicationConfig CreateTestConfig(bool statusSyncEnabled = true, int cooldownSeconds = 300, IReadOnlyList<int>? publicHiddenCategoryIds = null, IReadOnlyList<int>? publicHiddenBusinessTypeIds = null)
     {
         Dictionary<string, string?> configData = new()
         {
@@ -1584,6 +1749,14 @@ public class WorkOrderHandlerTests : IDisposable
             ["Authentication:TokenServiceUrl"] = "https://localhost/",
             ["Authentication:Audience"] = "test"
         };
+        foreach ((int categoryId, int index) in (publicHiddenCategoryIds ?? []).Select((id, i) => (id, i)))
+        {
+            configData[$"WorkOrder:PublicHiddenCategoryIds:{index}"] = categoryId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        foreach ((int businessTypeId, int index) in (publicHiddenBusinessTypeIds ?? []).Select((id, i) => (id, i)))
+        {
+            configData[$"WorkOrder:PublicHiddenBusinessTypeIds:{index}"] = businessTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         Microsoft.Extensions.Configuration.IConfigurationRoot configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
             .AddInMemoryCollection(configData)

@@ -34,7 +34,7 @@ contract changes in sync.
 ## Key Modules
 
 - **Search** (`Logic/Search/`): in-memory full-text + n-gram + SymSpell-fuzzy + geospatial search over `PythagorasDocument`. See `SEARCH.MD` at the repo root for indexing, scoring, and tunables.
-- **WorkOrder** (`Logic/Handlers/WorkOrder/`): create/update/sync work orders into Pythagoras, including LLM-based category classification (`Azure.AI.OpenAI` via `Microsoft.Extensions.AI`).
+- **WorkOrder** (`Logic/Handlers/WorkOrder/`): create/update/sync work orders into Pythagoras, including LLM-based analysis of the description — display title, category suggestion and public visibility (`Azure.AI.OpenAI` via `Microsoft.Extensions.AI`, each part switched in `WorkOrder:Analysis`: `Title`, `Categorization`, `Visibility`).
 - **Image cache** (`Umea.se.Toolkit.Images` + `Logic/.../BuildingImageService`): pre-warms and serves Pythagoras imagery from a blob-backed FusionCache.
 - **DataSync** (cron-driven, see `DataSync:Schedule` in `appsettings.json`): periodic refresh of cached document and document-listing data.
 - **Access policy** (`Logic/Handlers/WorkOrder/WorkOrderAccessPolicy.cs`): the

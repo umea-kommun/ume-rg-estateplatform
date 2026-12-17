@@ -48,6 +48,17 @@ describe('WorkOrderCard', () => {
 		expect(date.attributes('datetime')).toBe('2026-09-28T12:00:00Z');
 	});
 
+	test('shows the generated title, falling back to the description', () => {
+		expect(mountCard(workOrder()).find('.errand-title').text()).toBe(
+			'Trasig dörr'
+		);
+		expect(
+			mountCard(workOrder({ title: 'Trasig ytterdörr på plan 2' }))
+				.find('.errand-title')
+				.text()
+		).toBe('Trasig ytterdörr på plan 2');
+	});
+
 	test('prefers the popular building name', () => {
 		const wrapper = mountCard(
 			workOrder({

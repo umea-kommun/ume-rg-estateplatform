@@ -5,6 +5,9 @@ public class WorkOrderDetailModel
     /// <summary>Set only by the refresh endpoints; null on a plain read.</summary>
     public WorkOrderRefreshOutcome? RefreshOutcome { get; init; }
     public Guid Id { get; init; }
+
+    /// <summary>AI-generated title; null when unavailable, then show the description.</summary>
+    public string? Title { get; init; }
     public WorkOrderType? WorkOrderType { get; init; }
     public string? WorkOrderNumber { get; init; }
     public string? BuildingName { get; init; }
@@ -29,6 +32,9 @@ public class WorkOrderDetailModel
 public class WorkOrderListItemModel
 {
     public Guid Id { get; init; }
+
+    /// <summary>AI-generated title; null when unavailable, then show the description.</summary>
+    public string? Title { get; init; }
     public WorkOrderType? WorkOrderType { get; init; }
     public string? WorkOrderNumber { get; init; }
     public int? BuildingId { get; init; }
@@ -55,6 +61,21 @@ public class WorkOrderListItemModel
     public DateTimeOffset LastChangedAt { get; init; }
 }
 
+/// <summary>
+/// A fault report as shown to anyone viewing its building. Carries the analyzer's neutral public
+/// title and the room picked in the form, never the description, reporter or files.
+/// </summary>
+public class BuildingWorkOrderModel
+{
+    public string Title { get; init; } = null!;
+    public string? Location { get; init; }
+    public int? RoomId { get; init; }
+    public string? RoomName { get; init; }
+    public string? FloorName { get; init; }
+    public WorkOrderDisplayStatus? DisplayStatus { get; init; }
+    public DateTimeOffset ReportedAt { get; init; }
+}
+
 public class WorkOrderSubmissionModel
 {
     public Guid Id { get; init; }
@@ -77,6 +98,7 @@ public class WorkOrderFileModel
 public class FailedWorkOrderModel
 {
     public Guid Id { get; init; }
+    public string? Title { get; init; }
     public WorkOrderType? WorkOrderType { get; init; }
     public string? BuildingName { get; init; }
     public string? RoomName { get; init; }
@@ -88,6 +110,27 @@ public class FailedWorkOrderModel
     public List<WorkOrderFileModel> Files { get; init; } = [];
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>
+/// Result of one backfill pass. Remaining counts orders still missing a title or (for recent
+/// fault reports) a visibility assessment; orders the analyzer cannot fill stay in it.
+/// </summary>
+public sealed class WorkOrderVisibilityResetModel
+{
+    public int Reset { get; init; }
+    public int Days { get; init; }
+}
+
+public sealed class WorkOrderAnalysisBackfillModel
+{
+    public int Analyzed { get; init; }
+    public int Titled { get; init; }
+    public int Assessed { get; init; }
+    public int Remaining { get; init; }
+
+    /// <summary>Why the pass stopped early; null when it went through.</summary>
+    public string? Error { get; init; }
 }
 
 /// <summary>Status refresh result; failed reads keep the saved status.</summary>

@@ -403,6 +403,15 @@ public class EstateDbContext(DbContextOptions<EstateDbContext> options) : DbCont
                 .HasMaxLength(4000)
                 .IsRequired();
 
+            entity.Property(e => e.Title)
+                .HasMaxLength(200);
+
+            entity.Property(e => e.PublicTitle)
+                .HasMaxLength(200);
+
+            entity.Property(e => e.VisibilityReason)
+                .HasMaxLength(500);
+
             entity.Property(e => e.ErrorMessage)
                 .HasMaxLength(2000);
 

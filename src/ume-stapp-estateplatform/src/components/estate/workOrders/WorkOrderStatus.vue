@@ -8,11 +8,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { WorkOrderListItem } from '@/utils/useWorkOrders';
-import { workOrderStatusKey } from './workOrderDisplay';
+import {
+	workOrderStatusKey,
+	type WorkOrderStatusSource,
+} from './workOrderDisplay';
 
 const props = defineProps<{
-	order: WorkOrderListItem;
+	order: WorkOrderStatusSource;
 }>();
 
 const { t } = useI18n();

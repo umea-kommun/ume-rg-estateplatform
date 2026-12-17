@@ -33,19 +33,21 @@ public class WorkOrderConfiguration
     /// </summary>
     public bool StatusSyncEnabled { get; set; } = true;
 
+    public WorkOrderAnalysisConfiguration Analysis { get; set; } = new();
+
     public int? DocumentActionTypeId { get; set; }
     public int? DocumentActionTypeStatusId { get; set; }
 
     /// <summary>
-    /// Minimum classifier confidence required to use a suggested category. Below this threshold
-    /// the classifier's pick is ignored — we either fall back to
+    /// Minimum analyzer confidence required to use a suggested category. Below this threshold
+    /// the analyzer's pick is ignored — we either fall back to
     /// <see cref="DefaultCategoryIdByType"/> (when the type requires a category) or omit the
     /// category entirely.
     /// </summary>
     public double CategoryClassifierMinimumConfidence { get; set; } = 0.75;
 
     /// <summary>
-    /// Default Pythagoras category id per work order type id. Used when the classifier cannot
+    /// Default Pythagoras category id per work order type id. Used when the analyzer cannot
     /// supply a confident suggestion, for types where CATEGORIZATION_CATEGORY is MANDATORY_WHEN_CREATED.
     /// </summary>
     public Dictionary<int, int> DefaultCategoryIdByType { get; set; } = [];
@@ -64,6 +66,24 @@ public class WorkOrderConfiguration
     /// "groups" claim; a user with no matching group is denied (fail-closed).
     /// </summary>
     public Dictionary<WorkOrderType, string> RequiredGroupByType { get; set; } = [];
+
+    /// <summary>
+    /// Category ids never shown to other portal users who can see the building, whatever the analyzer decided.
+    /// Read when listing, so a change also applies to orders already assessed.
+    /// </summary>
+    public List<int> PublicHiddenCategoryIds { get; set; } = [];
+
+    /// <summary>
+    /// Business type ids of buildings whose orders are never shown to others, whatever the
+    /// analyzer decided. Read when listing, so a change also applies to orders already assessed.
+    /// </summary>
+    public List<int> PublicHiddenBusinessTypeIds { get; set; } = [];
+
+    /// <summary>
+    /// Days a public order is listed on its building. Statuses are only refreshed when someone views
+    /// the order, so this bounds how long a finished order can linger as open when reads fail.
+    /// </summary>
+    public int PublicMaxAgeDays { get; set; } = 30;
 
     public WorkOrderFileValidationConfig FileValidation { get; set; } = new();
 
@@ -89,4 +109,23 @@ public enum FileStorageType
     LocalFileSystem,
     BlobUrl,
     BlobConnectionString
+}
+
+/// <summary>
+/// What the AI works out from a work order description, each part on its own. With all off no AI
+/// call is made. Producing is separate from showing, except for <see cref="Title"/>.
+/// </summary>
+public class WorkOrderAnalysisConfiguration
+{
+    /// <summary>Short display title. Shown to the reporter as soon as it is generated.</summary>
+    public bool Title { get; set; }
+
+    /// <summary>Category suggestion sent to Pythagoras when confident enough.</summary>
+    public bool Categorization { get; set; }
+
+    /// <summary>
+    /// Whether a fault report may be shown to other portal users who can see the building, with a neutral title.
+    /// Listing them is gated by the BuildingWorkOrders feature flag.
+    /// </summary>
+    public bool Visibility { get; set; }
 }

@@ -22,15 +22,14 @@
 							<div class="type-icon" :class="type">
 								<v-icon :icon="typeIcon" :size="24" />
 							</div>
-							<h2 id="work-order-modal-title">
-								{{
-									type
-										? t(
-												`component.estatePortal.actions.${type}.title`
-										  )
-										: t('component.workOrderModal.title')
-								}}
-							</h2>
+							<div class="heading">
+								<h2 id="work-order-modal-title">
+									{{ order.title ?? typeLabel }}
+								</h2>
+								<p v-if="order.title" class="type-label">
+									{{ typeLabel }}
+								</p>
+							</div>
 						</div>
 						<work-order-status :order="order" />
 					</div>
@@ -120,6 +119,12 @@ const typeIcon = computed(() =>
 	props.order ? workOrderTypeIcon(props.order) : ''
 );
 
+const typeLabel = computed(() =>
+	type.value
+		? t(`component.estatePortal.actions.${type.value}.title`)
+		: t('component.workOrderModal.title')
+);
+
 const buildingLabel = computed(
 	() => props.order?.buildingPopularName ?? props.order?.buildingName ?? null
 );
@@ -200,6 +205,12 @@ const meta = computed(() => {
 			h2 {
 				margin: 0;
 				font-size: size(22);
+			}
+
+			.type-label {
+				margin: 2px 0 0;
+				font-size: size(16);
+				color: $grey-darken-2;
 			}
 		}
 

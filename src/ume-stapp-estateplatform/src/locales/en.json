@@ -365,6 +365,19 @@
 				"showFewerRooms": "Show fewer rooms"
 			}
 		},
+		"buildingFaultReports": {
+			"summary": "{count} ongoing fault report in the building | {count} ongoing fault reports in the building",
+			"show": "Show",
+			"roomCount": "{count} ongoing fault report | {count} ongoing fault reports",
+			"title": "Ongoing fault reports",
+			"hint": "Faults already reported in the building. Reports about things like locks and alarms are not shown here.",
+			"outdoor": "Outdoors",
+			"room": "Room {room}",
+			"floorRoom": "Floor {floor} · Room {room}",
+			"roomMatchesTitle": "Already reported here",
+			"outdoorMatchesTitle": "Already reported outdoors",
+			"matchesHint": "If you see your fault here, you don't need to report it again. If it's something else, continue below."
+		},
 		"buildingContact": {
 			"valueMissing": "Not specified",
 			"propertyManager": "Property manager",

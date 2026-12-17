@@ -25,6 +25,15 @@
 				{{ room.floorName }}
 			</li>
 			<li>{{ room.grossArea?.toLocaleString() }} m²</li>
+			<li v-if="faultReportCount" class="fault-reports">
+				<v-icon icon="build" :size="14" />
+				{{
+					t(
+						'component.buildingFaultReports.roomCount',
+						faultReportCount
+					)
+				}}
+			</li>
 		</ul>
 	</v-list-item>
 </template>
@@ -33,11 +42,15 @@
 import { IBuildingRoom } from '@/models/Interfaces';
 import FavoriteButton from '../favorite/FavoriteButton.vue';
 import { EstateType } from '@/models/Enums';
+import { useI18n } from 'vue-i18n';
 
 defineProps<{
 	room: IBuildingRoom;
 	focusedRoomId?: number | null;
+	faultReportCount?: number;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <style scoped lang="scss">
@@ -66,6 +79,10 @@ defineProps<{
 		li:not(:first-child):before {
 			content: '•';
 			margin: 0 size(8);
+		}
+		.fault-reports .v-icon {
+			vertical-align: -2px;
+			margin-right: 2px;
 		}
 	}
 	&.focused {

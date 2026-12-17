@@ -12,7 +12,9 @@
 		</div>
 
 		<div class="errand-body">
-			<div class="errand-title">{{ order.description }}</div>
+			<div class="errand-title">
+				{{ order.title ?? order.description }}
+			</div>
 			<div class="errand-meta">
 				{{
 					[

@@ -65,6 +65,28 @@ public class WorkOrderController(IWorkOrderHandler workOrderHandler, UserToken u
         return Ok(await workOrderHandler.GetWorkOrdersAsync(email, cancellationToken));
     }
 
+    /// <summary>Open fault reports on a building that the analyzer judged safe to show to anyone.</summary>
+    /// <example><code>GET /api/v1.0/workorders/buildings/1933</code></example>
+    [HttpGet("buildings/{buildingId:int}")]
+    [FeatureGate("BuildingWorkOrders")]
+    [SwaggerOperation(Summary = "List public work orders on a building", Description = "Open fault reports on the building that may be shown to anyone, with a neutral title only.")]
+    [SwaggerResponse(StatusCodes.Status200OK, "Public work orders on the building.", typeof(IReadOnlyList<BuildingWorkOrderModel>))]
+    public async Task<ActionResult<IReadOnlyList<BuildingWorkOrderModel>>> GetBuildingWorkOrdersAsync(int buildingId, CancellationToken cancellationToken)
+    {
+        return Ok(await workOrderHandler.GetBuildingWorkOrdersAsync(buildingId, cancellationToken: cancellationToken));
+    }
+
+    /// <summary>Refreshes the due statuses of the building's public fault reports, then lists them.</summary>
+    /// <example><code>POST /api/v1.0/workorders/buildings/1933/sync</code></example>
+    [HttpPost("buildings/{buildingId:int}/sync")]
+    [FeatureGate("BuildingWorkOrders")]
+    [SwaggerOperation(Summary = "Refresh and list public work orders on a building", Description = "Reads due statuses from Pythagoras, subject to the refresh cooldown, and returns the open public fault reports. A slow or failed read returns the saved statuses.")]
+    [SwaggerResponse(StatusCodes.Status200OK, "Public work orders on the building.", typeof(IReadOnlyList<BuildingWorkOrderModel>))]
+    public async Task<ActionResult<IReadOnlyList<BuildingWorkOrderModel>>> SyncBuildingWorkOrdersAsync(int buildingId, CancellationToken cancellationToken)
+    {
+        return Ok(await workOrderHandler.GetBuildingWorkOrdersAsync(buildingId, refresh: true, cancellationToken));
+    }
+
     /// <summary>Refreshes the user's due work orders and returns the list with an outcome.</summary>
     /// <example><code>POST /api/v1.0/workorders/sync</code></example>
     [HttpPost("sync")]

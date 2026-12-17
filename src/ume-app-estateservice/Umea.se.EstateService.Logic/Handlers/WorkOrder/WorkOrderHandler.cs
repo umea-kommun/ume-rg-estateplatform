@@ -21,6 +21,7 @@ public class WorkOrderHandler(
     WorkOrderCategoryProvider categoryProvider,
     WorkOrderAccessPolicy accessPolicy,
     WorkOrderStatusSyncService statusSyncService,
+    ApplicationConfig appConfig,
     ILogger<WorkOrderHandler> logger) : IWorkOrderHandler
 {
     // Custom event emitted on every successful submission
@@ -132,7 +133,7 @@ public class WorkOrderHandler(
 
         // When the user explicitly picks a category (e.g. SpaceRequirement), validate it is a
         // real leaf category for the type. A persisted CategoryId makes the processor skip the
-        // classifier, so a bad id would otherwise be sent straight to Pythagoras.
+        // analyzer, so a bad id would otherwise be sent straight to Pythagoras.
         if (typeResolved && request.CategoryId.HasValue)
         {
             IReadOnlyList<WorkOrderCategoryOption> categories = categoryProvider.GetLeafCategoriesForType((int)workOrderType);
@@ -282,6 +283,30 @@ public class WorkOrderHandler(
     {
         IReadOnlyList<WorkOrderEntity> entities = await workOrderRepository.GetByEmailAsync(email, cancellationToken);
         return WorkOrderMapper.MapToListItems(entities, dataStore.BuildingsById);
+    }
+
+    public async Task<IReadOnlyList<BuildingWorkOrderModel>> GetBuildingWorkOrdersAsync(int buildingId, bool refresh = false, CancellationToken cancellationToken = default)
+    {
+        if (dataStore.BuildingsById.GetValueOrDefault(buildingId)?.BusinessType is { } businessType
+            && appConfig.WorkOrderProcessing.PublicHiddenBusinessTypeIds.Contains(businessType.Id))
+        {
+            return [];
+        }
+
+        DateTimeOffset submittedAfter = DateTimeOffset.UtcNow.AddDays(-appConfig.WorkOrderProcessing.PublicMaxAgeDays);
+        IReadOnlyList<WorkOrderEntity> entities = await workOrderRepository.GetPublicByBuildingAsync(buildingId, submittedAfter, cancellationToken);
+        if (refresh)
+        {
+            await statusSyncService.RefreshBuildingOrdersAsync(entities, cancellationToken);
+        }
+
+        HashSet<int> hiddenCategoryIds = [.. appConfig.WorkOrderProcessing.PublicHiddenCategoryIds];
+
+        return [.. entities
+            .Where(e => e.WorkOrderTypeId == (int)PythagorasWorkOrderType.ErrorReport)
+            .Where(e => e.CategoryId is not int categoryId || !hiddenCategoryIds.Contains(categoryId))
+            .Select(e => WorkOrderMapper.MapToBuildingWorkOrder(e, dataStore.RoomsById, dataStore.FloorsById))
+            .Where(m => m.DisplayStatus != WorkOrderDisplayStatus.Closed)];
     }
 
     public Task<string?> GetLatestNotifierPhoneAsync(string email, CancellationToken cancellationToken = default)

@@ -82,6 +82,7 @@
 			<room-list
 				:rooms="filteredRoomsForFloor"
 				:focused-room-id="focusedRoomId"
+				:fault-report-counts="faultReportCounts"
 				:no-padding="noPadding"
 				@room-click="clickRoom"
 			/>
@@ -94,6 +95,7 @@
 				<room-list
 					:rooms="filteredRoomsForOtherFloors"
 					:focused-room-id="focusedRoomId"
+					:fault-report-counts="faultReportCounts"
 					:no-padding="noPadding"
 					@room-click="clickRoom"
 				/>
@@ -120,6 +122,7 @@ const props = defineProps<{
 	floor: number | null;
 	returnObject?: boolean;
 	noPadding?: boolean;
+	faultReportCounts?: ReadonlyMap<number, number>;
 }>();
 
 const emit = defineEmits(['room-selected', 'update:floor']);

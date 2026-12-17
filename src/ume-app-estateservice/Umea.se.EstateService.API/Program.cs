@@ -112,14 +112,14 @@ builder.Services.AddSingleton(sp =>
         .AsIChatClient();
 });
 
-builder.Services.AddScoped<IWorkOrderCategoryClassifier>(sp =>
+builder.Services.AddScoped<IWorkOrderAnalyzer>(sp =>
 {
     ApplicationConfig appConfig = sp.GetRequiredService<ApplicationConfig>();
-    if (appConfig.OpenAI.Enabled)
+    if (!string.IsNullOrWhiteSpace(appConfig.OpenAI.Endpoint))
     {
-        return ActivatorUtilities.CreateInstance<WorkOrderCategoryClassifier>(sp);
+        return ActivatorUtilities.CreateInstance<WorkOrderAnalyzer>(sp);
     }
-    return new NullWorkOrderCategoryClassifier();
+    return new NullWorkOrderAnalyzer();
 });
 
 builder.Services.AddHttpClient(HttpClientNames.Pythagoras, client =>

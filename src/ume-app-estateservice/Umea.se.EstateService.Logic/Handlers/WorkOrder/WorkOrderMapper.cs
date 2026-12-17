@@ -52,6 +52,7 @@ internal static class WorkOrderMapper
     {
         RefreshOutcome = refreshOutcome,
         Id = entity.Uid,
+        Title = entity.Title,
         WorkOrderType = MapWorkOrderType(entity.WorkOrderTypeId),
         WorkOrderNumber = string.IsNullOrEmpty(entity.PythagorasWorkOrderName) ? null : entity.PythagorasWorkOrderName,
         BuildingName = entity.BuildingName,
@@ -78,9 +79,28 @@ internal static class WorkOrderMapper
         SubmittedAt = entity.SubmittedAt
     };
 
+    public static BuildingWorkOrderModel MapToBuildingWorkOrder(
+        WorkOrderEntity entity,
+        IReadOnlyDictionary<int, RoomEntity> roomsById,
+        IReadOnlyDictionary<int, FloorEntity> floorsById) => new()
+    {
+        Title = entity.PublicTitle!,
+        Location = entity.Location?.ToString(),
+        RoomId = entity.RoomId,
+        RoomName = entity.RoomName,
+        FloorName = entity.RoomId is int roomId
+            && roomsById.GetValueOrDefault(roomId)?.FloorId is int floorId
+            && floorsById.GetValueOrDefault(floorId) is { } floor
+                ? floor.Name
+                : null,
+        DisplayStatus = MapDisplayStatus(entity.PythagorasStatusName, entity.PythagorasStatusCategory),
+        ReportedAt = entity.SubmittedAt ?? entity.CreatedAt
+    };
+
     public static FailedWorkOrderModel MapToFailed(WorkOrderEntity entity) => new()
     {
         Id = entity.Uid,
+        Title = entity.Title,
         WorkOrderType = MapWorkOrderType(entity.WorkOrderTypeId),
         BuildingName = entity.BuildingName,
         RoomName = entity.RoomName,
@@ -137,6 +157,7 @@ internal static class WorkOrderMapper
     private static WorkOrderListItemModel MapToListItem(WorkOrderEntity e, BuildingEntity? building) => new()
     {
         Id = e.Uid,
+        Title = e.Title,
         WorkOrderType = MapWorkOrderType(e.WorkOrderTypeId),
         WorkOrderNumber = string.IsNullOrEmpty(e.PythagorasWorkOrderName) ? null : e.PythagorasWorkOrderName,
         BuildingId = e.BuildingId,

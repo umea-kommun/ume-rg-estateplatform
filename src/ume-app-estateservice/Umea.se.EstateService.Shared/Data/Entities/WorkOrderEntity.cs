@@ -14,6 +14,23 @@ public class WorkOrderEntity : BaseEntity
 
     public WorkOrderLocation? Location { get; set; }
     public string Description { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Short AI-generated title shown in the portal. Null when analysis has not run, was
+    /// disabled or failed — consumers fall back to <see cref="Description"/>.
+    /// </summary>
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// Whether other portal users who can see the building may see the order. Null when not assessed, which hides it.
+    /// </summary>
+    public bool? IsPublic { get; set; }
+
+    /// <summary>Neutral title shown to other portal users who can see the building. Set only when <see cref="IsPublic"/> is true.</summary>
+    public string? PublicTitle { get; set; }
+
+    /// <summary>The analyzer's reason for its visibility decision, kept for review.</summary>
+    public string? VisibilityReason { get; set; }
     public WorkOrderSyncStatus SyncStatus { get; set; }
     public int WorkOrderTypeId { get; set; }
 

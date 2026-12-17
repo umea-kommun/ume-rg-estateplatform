@@ -57,6 +57,13 @@
 								/>
 							</template>
 						</building-selector>
+						<building-existing-fault-reports
+							v-if="selectedBuilding"
+							:building-id="selectedBuilding.id"
+							:orders="buildingFaultReports"
+							source="faultReport"
+							class="mt-2"
+						/>
 						<!-- Rented-building notice: shown once a rented building is
 					picked, gating the next step until acknowledged -->
 						<v-alert
@@ -166,6 +173,16 @@
 							:title="$t('component.roomSelector.noneTitle')"
 							:description="
 								$t('component.faultReport.room.noneOutdoor')
+							"
+						/>
+						<existing-fault-report-matches
+							v-if="selectedBuilding"
+							class="mt-4"
+							:building-id="selectedBuilding.id"
+							:orders="buildingFaultReports"
+							:room-id="selectedRoom?.id ?? null"
+							:outdoor="
+								problemLocation === EstateFaultLocation.Outdoor
 							"
 						/>
 					</estate-order-step>
@@ -365,6 +382,9 @@ import NavBreadcrumbs from '../../shared/NavBreadcrumbs.vue';
 import { useI18n } from 'vue-i18n';
 import { EstateFaultLocation, ExternalOwnerStatus } from '@/models/Enums';
 import BuildingSelector from './buildingSelector/BuildingSelector.vue';
+import BuildingExistingFaultReports from '@/components/estate/building/BuildingExistingFaultReports.vue';
+import ExistingFaultReportMatches from './ExistingFaultReportMatches.vue';
+import { useBuildingWorkOrders } from '@/utils/useBuildingWorkOrders';
 import RoomSelector from './roomSelector/RoomSelector.vue';
 import { DispatchType } from '@/models/Enums';
 import BaseFileUpload from '@/components/shared/BaseFileUpload.vue';
@@ -417,6 +437,10 @@ const {
 } = useWorkOrderForm();
 
 const { scrollToStep } = useStepScroll();
+
+const { orders: buildingFaultReports } = useBuildingWorkOrders(
+	computed(() => selectedBuilding.value?.id ?? null)
+);
 
 const buildingTitleRef = useTemplateRef('buildingTitle');
 const locationTitleRef = useTemplateRef('locationTitle');

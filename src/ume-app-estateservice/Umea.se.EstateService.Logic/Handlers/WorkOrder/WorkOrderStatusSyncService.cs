@@ -20,6 +20,8 @@ public class WorkOrderStatusSyncService(
 {
     private const int BatchSize = 100;
     private static readonly TimeSpan _upstreamTimeout = TimeSpan.FromSeconds(30);
+    // Viewers of a building wait on this read, and the saved statuses are an acceptable fallback.
+    private static readonly TimeSpan _buildingUpstreamTimeout = TimeSpan.FromSeconds(5);
     // Must exceed the upstream timeout: each batch is claimed right before its single
     // read, so a claim cannot be retaken mid-read.
     private static readonly TimeSpan _minimumCooldown = TimeSpan.FromSeconds(60);
@@ -48,9 +50,25 @@ public class WorkOrderStatusSyncService(
             throw new EntityNotFoundException($"Work order {uid} not found.");
         }
 
+        return (orders, await RefreshDueAsync(orders, uid, _upstreamTimeout, releaseClaimOnFailure: false, cancellationToken));
+    }
+
+    /// <summary>
+    /// Refreshes the due orders among those listed on a building, updating the given entities in place.
+    /// A slow or failed read keeps the saved statuses and releases the claim, so the short timeout
+    /// never holds back an owner's own refresh until the cooldown passes.
+    /// </summary>
+    public Task<WorkOrderRefreshOutcome> RefreshBuildingOrdersAsync(
+        IReadOnlyList<WorkOrderEntity> orders, CancellationToken cancellationToken = default) =>
+        RefreshDueAsync(orders, null, _buildingUpstreamTimeout, releaseClaimOnFailure: true, cancellationToken);
+
+    private async Task<WorkOrderRefreshOutcome> RefreshDueAsync(
+        IReadOnlyList<WorkOrderEntity> orders, Guid? uid, TimeSpan upstreamTimeout, bool releaseClaimOnFailure,
+        CancellationToken cancellationToken)
+    {
         if (!_config.StatusSyncEnabled)
         {
-            return (orders, WorkOrderRefreshOutcome.Disabled);
+            return WorkOrderRefreshOutcome.Disabled;
         }
 
         TimeSpan cooldown = TimeSpan.FromSeconds(Math.Max(_minimumCooldown.TotalSeconds, _config.StatusRefreshCooldownSeconds));
@@ -87,6 +105,7 @@ public class WorkOrderStatusSyncService(
 
             anyClaimed = true;
             List<WorkOrderEntity> claimed = [.. batch.Where(e => claimedIds.Contains(e.Id))];
+            Dictionary<int, DateTimeOffset?> previousChecks = claimed.ToDictionary(e => e.Id, e => e.StatusCheckedAt);
             foreach (WorkOrderEntity order in claimed)
             {
                 order.StatusCheckedAt = now;
@@ -97,7 +116,7 @@ public class WorkOrderStatusSyncService(
             {
                 List<int> ids = [.. claimed.Select(e => e.PythagorasWorkOrderId!.Value).Distinct()];
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(_upstreamTimeout);
+                timeout.CancelAfter(upstreamTimeout);
                 infos = await pythagorasClient.GetWorkOrderInfosByIdsAsync(ids, timeout.Token);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -108,6 +127,14 @@ public class WorkOrderStatusSyncService(
             {
                 logger.LogWarning(ex, "Failed to refresh {Count} work order statuses.", claimed.Count);
                 anyFailed = true;
+                if (releaseClaimOnFailure)
+                {
+                    foreach (WorkOrderEntity order in claimed)
+                    {
+                        order.StatusCheckedAt = previousChecks[order.Id];
+                        await workOrderRepository.ReleaseStatusClaimAsync(order.Id, now, order.StatusCheckedAt, cancellationToken);
+                    }
+                }
                 continue;
             }
 
@@ -165,11 +192,11 @@ public class WorkOrderStatusSyncService(
 
         if (!anyClaimed)
         {
-            return (orders, WorkOrderRefreshOutcome.NotDue);
+            return WorkOrderRefreshOutcome.NotDue;
         }
 
         // The loaded entities hold the saved values.
-        return (orders, anyFailed ? WorkOrderRefreshOutcome.Failed : WorkOrderRefreshOutcome.Refreshed);
+        return anyFailed ? WorkOrderRefreshOutcome.Failed : WorkOrderRefreshOutcome.Refreshed;
     }
 
     private static DateTimeOffset? FromUnixMilliseconds(long? milliseconds) =>
